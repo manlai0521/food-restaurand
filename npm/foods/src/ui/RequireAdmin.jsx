@@ -1,7 +1,8 @@
 import React from "react";
 import { Link as RouterLink, Navigate, Outlet, useLocation } from "react-router-dom";
-import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import { Alert, Button } from "@mui/material";
 import { useAuth } from "../context/auth-context";
+import Loading from "./Loading";
 import Page from "./Page";
 
 // Админ хуудсуудын хаалга.
@@ -9,15 +10,7 @@ export default function RequireAdmin() {
   const { status, user, refresh } = useAuth();
   const location = useLocation();
 
-  if (status === "loading") {
-    return (
-      <Page>
-        <Box role="status" aria-label="Ачаалж байна" sx={{ display: "grid", placeItems: "center", py: 10 }}>
-          <CircularProgress color="secondary" />
-        </Box>
-      </Page>
-    );
-  }
+  if (status === "loading") return <Loading />;
   if (status === "error") {
     return (
       <Page>

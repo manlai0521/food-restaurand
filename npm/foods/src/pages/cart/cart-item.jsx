@@ -1,10 +1,11 @@
 import React, { useContext, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { MAX_COUNT, ShopContext } from "../../context/shop-context";
+import { MAX_COUNT } from "../../context/saved-cart";
+import { ShopContext } from "../../context/shop-context";
 import FoodImage from "../../ui/FoodImage";
 import Page from "../../ui/Page";
 
@@ -98,10 +99,15 @@ export const CartItem = ({ data, readOnly = false }) => {
 
 // Захиалагч (cart) ба ажилтны (cart1) хуудсанд хоёуланд нь ашиглана.
 export const CartView = ({ readOnly = false, children }) => {
-  const { cartProducts: items, getTotalCartAmount } = useContext(ShopContext);
+  const { cartProducts: items, getTotalCartAmount, someRemoved, dismissRemoved } = useContext(ShopContext);
 
   return (
     <Page title="Таны захиалга">
+      {someRemoved && (
+        <Alert severity="info" onClose={dismissRemoved} closeText="Хаах" sx={{ mb: 3 }}>
+          Цэснээс хасагдсан хоолыг таны сагснаас авлаа.
+        </Alert>
+      )}
       {items.length === 0 ? <EmptyCart /> : (
         <Box
           sx={{

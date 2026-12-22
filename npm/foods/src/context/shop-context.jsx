@@ -1,24 +1,29 @@
-import React, { createContext, useCallback, useMemo, useState } from "react";
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { foodImageUrl, getFoods } from "../api";
 import { PRODUCTS } from "../products";
+import { CART_KEY, clampCount, loadCart, parseCart, saveCart } from "./saved-cart";
 
 export const ShopContext = createContext(null);
-
-export const MAX_COUNT = 99;
-
-const clampCount = (value) => {
-  const count = Math.floor(Number(value));
-  return Number.isFinite(count) ? Math.min(Math.max(count, 0), MAX_COUNT) : 0;
-};
 
 export const ShopContextProvider = ({ children }) => {
   // Сервер хариулах хүртэл, эсвэл унтраатай үед жишээ цэсийг харуулна.
   const [menu, setMenu] = useState(PRODUCTS);
-  const [cartItems, setCartItems] = useState({}); // { хоолны id: тоо }
+  const [menuLoading, setMenuLoading] = useState(true); // зөвхөн анхны ачаалал
+  const [cartItems, setCartItems] = useState(loadCart); // { хоолны id: тоо }
+  const [someRemoved, setSomeRemoved] = useState(false);
+  const latestCart = useRef(cartItems);
+  latestCart.current = cartItems;
 
   const loadMenu = useCallback(async () => {
     try {
       const foods = await getFoods();
+      // Цэснээс устсан хоолыг сагснаас хасна. Сервер хариулаагүй үед юу ч хасахгүй.
+      const ids = new Set(foods.map((food) => String(food.id)));
+      const gone = Object.keys(latestCart.current).filter((id) => latestCart.current[id] > 0 && !ids.has(id));
+      if (gone.length > 0) {
+        setSomeRemoved(true);
+        setCartItems((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => ids.has(id))));
+      }
       setMenu(foods.map((food) => ({
         ...food,
         price: Number(food.price),
@@ -26,7 +31,21 @@ export const ShopContextProvider = ({ children }) => {
       })));
     } catch (err) {
       console.error(err);
+    } finally {
+      setMenuLoading(false);
     }
+  }, []);
+
+  useEffect(() => { loadMenu(); }, [loadMenu]);
+  useEffect(() => { saveCart(cartItems); }, [cartItems]);
+
+  // Өөр цонхонд өөрчилсөн сагсыг дагана.
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key === CART_KEY || event.key === null) setCartItems(parseCart(event.newValue));
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
   const contextValue = useMemo(() => {
@@ -38,6 +57,9 @@ export const ShopContextProvider = ({ children }) => {
     return {
       menu,
       loadMenu,
+      menuLoading,
+      someRemoved,
+      dismissRemoved: () => setSomeRemoved(false),
       cartItems,
       cartProducts,
       addToCart: (itemId) => change(itemId, (count) => count + 1),
@@ -48,7 +70,7 @@ export const ShopContextProvider = ({ children }) => {
       getTotalCartCount: () => cartProducts.reduce((sum, product) => sum + cartItems[product.id], 0),
       checkout: () => setCartItems({}),
     };
-  }, [menu, loadMenu, cartItems]);
+  }, [menu, loadMenu, menuLoading, someRemoved, cartItems]);
 
   return <ShopContext.Provider value={contextValue}>{children}</ShopContext.Provider>;
 };
