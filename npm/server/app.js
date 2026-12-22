@@ -5,6 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+    SESSION_COOKIE, SESSION_MS, checkEmail, checkPassword, createLimiter, hashPassword, hashToken, newToken,
+    normalizeEmail, verifyPassword
+} from './auth.js';
 
 const TYPES = ["1-р хоол", "2-р хоол", "Уух зүйлс"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -31,7 +35,7 @@ function parseId(value) {
 }
 
 function parseFood(body) {
-    const { name, price, type, description } = body;
+    const { name, price, type, description } = body ?? {};
     if (typeof name !== 'string' || !name.trim()) throw httpError(400, "Нэр оруулна уу");
     // The form sends the price as text
     const isNumeric = typeof price === 'number' || (typeof price === 'string' && price.trim() !== '');
@@ -68,7 +72,7 @@ async function saveImage(image, uploadsDir) {
     return { url: `/uploads/${name}`, file };
 }
 
-export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS } = {}) {
+export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false } = {}) {
 const app = express();
 
 app.use(cors({
@@ -76,8 +80,15 @@ app.use(cors({
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true
 }));
-app.use(express.json({ limit: '8mb' }))
 app.use(cookieParser());
+// Өөр сайтаас хэрэглэгчийн нэвтрэлтийг ашиглан өөрчлөлт хийлгэхгүй
+app.use((req, res, next) => {
+    const { origin } = req.headers;
+    if (!['GET', 'HEAD'].includes(req.method) && origin && !corsOrigins.includes(origin)) {
+        return next(httpError(403, "Энэ хаягаас хүсэлт илгээх боломжгүй"));
+    }
+    next();
+});
 app.use('/uploads', express.static(uploadsDir, {
     index: false,
     setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -101,28 +112,104 @@ function requireRow(result) {
 
 // Express 4 does not catch rejected promises by itself
 const route = (handler) => (req, res, next) => {
-    handler(req).then((result) => res.json(result)).catch(next);
+    handler(req, res).then((result) => res.json(result)).catch(next);
 };
 
-//Хоол нэмэх хэсэг
+const smallJson = express.json({ limit: '10kb' });
+const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: secureCookie, path: '/' };
+
+const currentUser = (req) => {
+    const token = req.cookies[SESSION_COOKIE];
+    return typeof token === 'string' ? db.sessionUser(hashToken(token)) : undefined;
+};
+
+// Админ биш бол хүсэлтийн биеийг ч уншихгүй буцаана
+const requireAdmin = (req, res, next) => {
+    try {
+        const user = currentUser(req);
+        if (!user) throw httpError(401, "Админ эрхээр нэвтэрнэ үү");
+        if (user.role !== 'admin') throw httpError(403, "Зөвхөн админ энэ үйлдлийг хийнэ");
+        next();
+    } catch (err) {
+        next(err);
+    }
+};
+
+// Нууц үг таах оролдлогыг хязгаарлана
+const MINUTE = 60 * 1000;
+const loginByAccount = createLimiter(10, 15 * MINUTE);
+const loginByIp = createLimiter(50, 15 * MINUTE);
+const signupByIp = createLimiter(20, 60 * MINUTE);
+const TOO_MANY = "Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу";
+
+app.get('/session', route(async (req) => {
+    const user = currentUser(req);
+    return user ? { valid: true, name: user.name, email: user.email, role: user.role } : { valid: false };
+}));
+
+app.post('/signup', smallJson, route(async (req, res) => {
+    const { name, email, password } = req.body ?? {};
+    if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
+    const problem = checkEmail(email) || checkPassword(password);
+    if (problem) throw httpError(400, problem);
+    if (signupByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
+    signupByIp.add(req.ip);
+    // Хүсэлтэд role ирсэн ч тоохгүй: сайтаас бүртгүүлсэн хүн үргэлж 'visitor'
+    const added = db.addVisitor({
+        name: name.trim(), email: normalizeEmail(email), passwordHash: await hashPassword(password)
+    });
+    if (!added) throw httpError(409, "Энэ имэйл бүртгэлтэй байна");
+    res.status(201);
+    return { created: true };
+}));
+
+app.post('/login', smallJson, route(async (req, res) => {
+    const { email, password } = req.body ?? {};
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password
+        || email.length > 254 || password.length > 128) {
+        throw httpError(400, "Имэйл, нууц үгээ оруулна уу");
+    }
+    const account = `${req.ip} ${normalizeEmail(email)}`;
+    if (loginByAccount.blocked(account) || loginByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
+    // Шалгахаас өмнө тоолно: зэрэг илгээсэн олон хүсэлт хязгаарыг давахгүй
+    loginByAccount.add(account);
+    loginByIp.add(req.ip);
+    const user = db.findUser(normalizeEmail(email));
+    if (!await verifyPassword(password, user?.passwordHash)) throw httpError(401, "Имэйл эсвэл нууц үг буруу байна");
+    loginByAccount.clear(account);
+
+    const token = newToken();
+    db.addSession(hashToken(token), user.id, Date.now() + SESSION_MS);
+    res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS });
+    return { valid: true, name: user.name, email: user.email, role: user.role };
+}));
+
+app.post('/logout', route(async (req, res) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (typeof token === 'string') db.dropSession(hashToken(token));
+    res.clearCookie(SESSION_COOKIE, cookieOptions);
+    return { valid: false };
+}));
+
+//Хоол нэмэх хэсэг. Унших нь нээлттэй, өөрчлөх нь зөвхөн админд.
+const adminWrite = [requireAdmin, express.json({ limit: '8mb' })];
 
 app.get("/", route(async () => db.list()));
 
 app.get('/read/:id', route(async (req) => db.get(parseId(req.params.id))));
 
-// The write routes below have no login check: do not expose this server publicly before adding one.
-app.post('/food', route(async (req) => {
+app.post('/food', adminWrite, route(async (req) => {
     const food = parseFood(req.body);
-    return writeWithImage(req.body.image, (image) => db.create({ ...food, image }));
+    return writeWithImage(req.body?.image, (image) => db.create({ ...food, image }));
 }));
 
-app.put('/update/:id', route(async (req) => {
+app.put('/update/:id', adminWrite, route(async (req) => {
     const id = parseId(req.params.id);
     const food = parseFood(req.body);
-    return writeWithImage(req.body.image, (image) => requireRow(db.update(id, { ...food, image })));
+    return writeWithImage(req.body?.image, (image) => requireRow(db.update(id, { ...food, image })));
 }));
 
-app.delete('/delete/:id', route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
+app.delete('/delete/:id', requireAdmin, route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

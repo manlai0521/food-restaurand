@@ -1,10 +1,12 @@
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from './app.js';
+import { hashPassword, hashToken } from './auth.js';
 import { openDatabase } from './db.js';
 import { MENU } from './menu.js';
 
@@ -12,17 +14,32 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const dataUrl = (bytes, type = 'png') => `data:image/${type};base64,${bytes.toString('base64')}`;
 const food = { name: 'Цуйван', price: '12000', type: '2-р хоол', description: 'Амттай', image: '' };
 
-let dir, dbFile, uploadsDir, server, base, db;
+let dir, dbFile, uploadsDir, server, base, db, handler, adminHash, admin;
 // Тест бүр шинэ, жинхэнэ SQLite файл дээр ажиллана.
-const app = (...args) => createApp(db, { uploadsDir })(...args);
+const app = (...args) => handler(...args);
+const reopen = () => { db = openDatabase(dbFile); handler = createApp(db, { uploadsDir }); };
+const PASSWORD = randomBytes(12).toString('hex') + 'aA1';
 
-const send = (method, url, body) => fetch(base + url, {
+const request = (cookie) => (method, url, body) => fetch(base + url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
     body: body && JSON.stringify(body)
 });
+const guest = request();
+const send = (...args) => request(admin)(...args); // админаар нэвтэрсэн
+
+async function login(email, password = PASSWORD) {
+    const res = await guest('POST', '/login', { email, password });
+    assert.equal(res.status, 200);
+    return res.headers.get('set-cookie').split(';')[0];
+}
+async function visitor(email = 'visitor@example.com') {
+    assert.equal((await guest('POST', '/signup', { name: 'Зочин', email, password: PASSWORD })).status, 201);
+    return login(email);
+}
 
 before(async () => {
+    adminHash = await hashPassword(PASSWORD);
     server = createServer(app).listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
@@ -38,7 +55,9 @@ beforeEach(async () => {
     uploadsDir = path.join(dir, 'uploads');
     await mkdir(uploadsDir);
     dbFile = path.join(dir, 'data', 'food.db');
-    db = openDatabase(dbFile);
+    reopen();
+    db.saveAdmin({ name: 'Админ', email: 'admin@example.com', passwordHash: adminHash });
+    admin = await login('admin@example.com');
 });
 
 afterEach(async () => {
@@ -65,7 +84,7 @@ test('add, read, update and delete survive a restart', async () => {
 
     assert.equal((await send('PUT', `/update/${insertId}`, { ...food, name: "Бууз'); DROP TABLE food;--", type: '1-р хоол' })).status, 200);
     db.close();
-    db = openDatabase(dbFile);
+    reopen();
     assert.deepEqual(await read(), [{ ...expected, productName: "Бууз'); DROP TABLE food;--", productType: '1-р хоол' }]);
 
     assert.equal((await send('DELETE', `/delete/${insertId}`)).status, 200);
@@ -76,7 +95,7 @@ test('add, read, update and delete survive a restart', async () => {
 test('a menu that was emptied is not filled again', async () => {
     for (const { id } of await list()) await send('DELETE', `/delete/${id}`);
     db.close();
-    db = openDatabase(dbFile);
+    reopen();
     assert.deepEqual(await list(), []);
 });
 
@@ -107,7 +126,7 @@ test('invalid input gives 400 and never reaches the database', async () => {
 });
 
 test('malformed and oversized JSON give 400 and 413', async () => {
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = { 'Content-Type': 'application/json', Cookie: admin };
     assert.equal((await fetch(base + '/food', { method: 'POST', headers, body: '{' })).status, 400);
     assert.equal((await send('POST', '/food', { image: 'x'.repeat(9 * 1024 * 1024) })).status, 413);
 });
@@ -169,4 +188,93 @@ test('CORS preflight allows PUT from known origins only', async () => {
     assert.deepEqual(ok.headers.get('access-control-allow-methods').split(','), ['GET', 'POST', 'PUT', 'DELETE']);
     const other = await preflight('http://evil.example');
     assert.equal(other.headers.get('access-control-allow-origin'), null);
+});
+
+test('only an admin can add, change or delete food', async () => {
+    const before = await list();
+    const writes = [
+        ['POST', '/food', { ...food, image: dataUrl(PNG) }],
+        ['PUT', '/update/1', { ...food, image: dataUrl(PNG) }],
+        ['DELETE', '/delete/1']
+    ];
+    const cases = [
+        [guest, 401],
+        [request('food_session=wrong'), 401],
+        [request('food_session=j:{"role":"admin"}'), 401],
+        [request(await visitor()), 403]
+    ];
+    for (const [client, status] of cases) {
+        for (const write of writes) {
+            const res = await client(...write);
+            assert.equal(res.status, status, write.join(' ').slice(0, 30));
+            assert.match((await res.json()).message, /админ/i);
+        }
+        assert.equal((await client('GET', '/')).status, 200);
+        assert.equal((await client('GET', '/read/1')).status, 200);
+    }
+    assert.deepEqual(await list(), before);
+    assert.deepEqual(await readdir(uploadsDir), []);
+    for (const write of writes) assert.equal((await send(...write)).status, 200);
+});
+
+test('signup never gives admin rights and never stores the password', async () => {
+    const body = { name: 'Бат', email: ' Bat@Example.com ', password: PASSWORD, role: 'admin' };
+    assert.equal((await guest('POST', '/signup', body)).status, 201);
+    const user = db.findUser('bat@example.com');
+    assert.equal(user.role, 'visitor');
+    assert.ok(!JSON.stringify(user).includes(PASSWORD));
+
+    assert.equal((await guest('POST', '/signup', body)).status, 409);
+    // Админы имэйлээр бүртгүүлж нууц үгийг нь солих боломжгүй
+    assert.equal((await guest('POST', '/signup', { ...body, email: 'admin@example.com' })).status, 409);
+    assert.equal(db.findUser('admin@example.com').passwordHash, adminHash);
+
+    for (const bad of [{ name: ' ' }, { email: 'x' }, { password: 'short1A' }, { password: 'alllowercase1' }, { password: 5 }]) {
+        assert.equal((await guest('POST', '/signup', { ...body, email: 'new@example.com', ...bad })).status, 400);
+    }
+});
+
+test('login, session and logout', async () => {
+    const res = await guest('POST', '/login', { email: 'ADMIN@example.com', password: PASSWORD });
+    const cookie = res.headers.get('set-cookie');
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Lax/);
+    assert.deepEqual(await res.json(), { valid: true, name: 'Админ', email: 'admin@example.com', role: 'admin' });
+    const client = request(cookie.split(';')[0]);
+    assert.equal((await (await client('GET', '/session')).json()).role, 'admin');
+    assert.deepEqual(await (await guest('GET', '/session')).json(), { valid: false });
+
+    assert.equal((await client('POST', '/logout')).status, 200);
+    assert.deepEqual(await (await client('GET', '/session')).json(), { valid: false });
+    assert.equal((await client('DELETE', '/delete/1')).status, 401);
+    assert.equal((await send('GET', '/session')).status, 200); // өөр төхөөрөмж дээрх нэвтрэлт хэвээр
+});
+
+test('wrong password and unknown email look the same, and guessing is limited', async () => {
+    const attempt = async (email, password = 'Wrong1234') => {
+        const res = await guest('POST', '/login', { email, password });
+        return [res.status, (await res.json()).message];
+    };
+    assert.deepEqual(await attempt('admin@example.com'), await attempt('nobody@example.com'));
+    const results = await Promise.all(Array.from({ length: 12 }, () => attempt('admin@example.com')));
+    assert.deepEqual(new Set(results.map(([status]) => status)), new Set([401, 429]));
+    assert.equal((await attempt('admin@example.com', PASSWORD))[0], 429);
+    assert.equal((await send('GET', '/session')).status, 200);
+});
+
+test('expired sessions and a changed admin password sign people out', async () => {
+    const user = db.findUser('admin@example.com');
+    db.addSession(hashToken('old'), user.id, Date.now() - 1);
+    assert.equal((await request('food_session=old')('DELETE', '/delete/1')).status, 401);
+
+    db.saveAdmin({ name: 'x', email: 'admin@example.com', passwordHash: await hashPassword('Other1234') });
+    assert.equal((await send('DELETE', '/delete/1')).status, 401);
+    assert.equal((await guest('POST', '/login', { email: 'admin@example.com', password: PASSWORD })).status, 401);
+    await login('admin@example.com', 'Other1234');
+});
+
+test('writes from an unknown website are refused even with an admin cookie', async () => {
+    const res = await fetch(base + '/delete/1', { method: 'DELETE', headers: { Cookie: admin, Origin: 'http://evil.example' } });
+    assert.equal(res.status, 403);
+    assert.equal((await list()).length, MENU.length);
 });

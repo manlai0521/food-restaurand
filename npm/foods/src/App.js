@@ -5,7 +5,9 @@ import "@fontsource/noto-serif-display/600.css";
 import "@fontsource/golos-text/400.css";
 import "@fontsource/golos-text/600.css";
 import theme from "./theme";
+import { AuthProvider } from "./context/auth-context";
 import { ShopContextProvider } from "./context/shop-context";
+import RequireAdmin from "./ui/RequireAdmin";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
 import Product12 from "./pages/shop/product12";
@@ -33,15 +35,14 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <AuthProvider>
       <ShopContextProvider>
         <Router>
           <Navbar />
           <Routes>
             <Route path="/" element={<Shop />} />
             <Route path="/products" element={<Navigate to="/" replace />} />
-            <Route path="/product12" element={<Product12 />} />
             <Route path="/cart" element={<Cart />} />
-            <Route path="/cart1" element={<Cart1 />} />
             <Route path="/option" element={<Option />} />
             <Route path="/card" element={<Card />} />
             <Route path="/qpay" element={<Qpay />} />
@@ -49,19 +50,24 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/home" element={<Home />} />
-            <Route path="/admin" element={<Admin />} />
             <Route path="/visitor" element={<Visitor />} />
             <Route path="/choose" element={<Choose />} />
-            <Route path="/adminb" element={<Adminb />} />
-            <Route path="/new" element={<New />} />
-            <Route path="/form" element={<Form />} />
-            <Route path="/create" element={<Create />} />
-            <Route path="/read/:id" element={<Read />} />
-            <Route path="/edit/:id" element={<Update />} />
-            <Route path="/piechart" element={<Piechart />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/adminb" element={<Adminb />} />
+              <Route path="/new" element={<New />} />
+              <Route path="/form" element={<Form />} />
+              <Route path="/product12" element={<Product12 />} />
+              <Route path="/create" element={<Create />} />
+              <Route path="/read/:id" element={<Read />} />
+              <Route path="/edit/:id" element={<Update />} />
+              <Route path="/piechart" element={<Piechart />} />
+              <Route path="/cart1" element={<Cart1 />} />
+            </Route>
           </Routes>
         </Router>
       </ShopContextProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

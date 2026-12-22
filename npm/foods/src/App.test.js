@@ -10,10 +10,14 @@ import { PRODUCTS } from "./products";
 jest.mock("./api", () => ({
   ...jest.requireActual("./api"),
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
-  deleteFood: jest.fn(), signup: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
+  deleteFood: jest.fn(), signup: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
 }));
 
 const FOOD = { id: 7, productName: "Хуушуур", price: 12, description: "Үхрийн мах", productType: "2-р хоол", productImage: "" };
+
+const ADMIN = { valid: true, name: "Эзэн", email: "owner@example.com", role: "admin" };
+const VISITOR = { ...ADMIN, email: "guest@example.com", role: "visitor" };
+const GUEST = { valid: false };
 
 const open = (path) => {
   window.history.pushState({}, "", path);
@@ -26,6 +30,8 @@ beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => {});
   api.getFoods.mockResolvedValue([...PRODUCTS, FOOD].map((food, i) => (food === FOOD ? FOOD : { ...food, id: i + 100 })));
   api.getFood.mockResolvedValue(FOOD);
+  api.getSession.mockResolvedValue(ADMIN);
+  api.logout.mockResolvedValue(GUEST);
   [api.createFood, api.updateFood, api.deleteFood].forEach((fn) => fn.mockResolvedValue({}));
 });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
@@ -34,7 +40,7 @@ test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
   ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Таны захиалга"],
   ["/option", "Төлбөрийн төрлөө сонгоно уу?"], ["/card", "Кредит карт"], ["/qpay", "Qpay"],
-  ["/feedback", "Санал хүсэлт"], ["/login", "Нэвтрэх"], ["/signup", "Шинэ хаяг үүсгэх"],
+  ["/feedback", "Санал хүсэлт"], ["/login", "Админ цэс"], ["/home", "Админ хуудас"], ["/signup", "Шинэ хаяг үүсгэх"],
   ["/admin", "Админ хуудас"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
   ["/adminb", "Админ цэс"], ["/new", "Үндсэн цэс"], ["/form", "Хоолны жагсаалт"], ["/create", "Хоол нэмэх"],
   ["/read/7", "Хуушуур"], ["/edit/7", "Хоол засах"], ["/piechart", "Анализ"],
@@ -110,14 +116,15 @@ test("засах маягт хуучин утгаар дүүрч, зөв тал�
   }));
 });
 
-test("бүртгүүлэх маягт утгыг илгээж, 404 үед тайлбарлана", async () => {
-  api.signup.mockRejectedValue({ response: { status: 404 } });
+test("бүртгүүлэх маягт утгыг илгээж, серверийн алдааг харуулна", async () => {
+  api.getSession.mockResolvedValue(GUEST);
+  api.signup.mockRejectedValue({ response: { status: 409, data: { message: "Энэ имэйл бүртгэлтэй байна" } } });
   open("/signup");
   type("Нэр", "Бат");
   type("Имэйл", "bat@example.com");
   type("Нууц үг", "Abcdefg1");
   click("button", "Хаяг үүсгэх");
-  expect(await screen.findByText(/серверт хараахан холбогдоогүй/)).toBeInTheDocument();
+  expect(await screen.findByText("Энэ имэйл бүртгэлтэй байна")).toBeInTheDocument();
   expect(api.signup).toHaveBeenCalledWith({ name: "Бат", email: "bat@example.com", password: "Abcdefg1" });
 });
 
@@ -138,4 +145,36 @@ test("Expo-гийн вэб загвар дотор толгой хэсэг, ху
   cleanup();
   root.remove();
   style.remove();
+});
+
+const ADMIN_PATHS = ["/admin", "/adminb", "/new", "/form", "/product12", "/create", "/read/7", "/edit/7", "/piechart", "/cart1"];
+
+test.each([...ADMIN_PATHS, "/home"])("нэвтрээгүй хүнийг %s хуудаснаас нэвтрэх рүү илгээнэ", async (path) => {
+  api.getSession.mockResolvedValue(GUEST);
+  open(path);
+  expect(await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" })).toBeInTheDocument();
+});
+
+test.each(ADMIN_PATHS)("энгийн хэрэглэгчид %s хуудсыг харуулахгүй", async (path) => {
+  api.getSession.mockResolvedValue(VISITOR);
+  open(path);
+  expect(await screen.findByRole("heading", { level: 1, name: "Зөвхөн админд нээлттэй" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Админ" })).not.toBeInTheDocument();
+});
+
+test("нэвтэрсний дараа очих гэж байсан хуудас руу орж, гарахад хаагдана", async () => {
+  api.getSession.mockResolvedValue(GUEST);
+  open("/form");
+  await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" });
+  type("Имэйл", "owner@example.com");
+  type("Нууц үг", "x");
+  api.login.mockRejectedValueOnce({ response: { status: 401, data: { message: "Имэйл эсвэл нууц үг буруу байна" } } });
+  const submit = () => fireEvent.click(screen.getAllByRole("button", { name: "Нэвтрэх" }).pop());
+  submit();
+  expect(await screen.findByText("Имэйл эсвэл нууц үг буруу байна")).toBeInTheDocument();
+  api.login.mockResolvedValueOnce(ADMIN);
+  submit();
+  expect(await screen.findByRole("heading", { level: 1, name: "Хоолны жагсаалт" })).toBeInTheDocument();
+  click("button", "Гарах");
+  expect(await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" })).toBeInTheDocument();
 });

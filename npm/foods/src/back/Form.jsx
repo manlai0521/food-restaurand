@@ -90,18 +90,18 @@ function FoodCards({ foods, ...actions }) {
 
 function DeleteDialog({ food, onClose, onDeleted }) {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
 
   const handleDelete = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailure("");
     try {
       await deleteFood(food.id);
     } catch (err) {
       console.error(err);
       // 404 бол хоол аль хэдийн устсан тул жагсаалтыг шинэчлэхэд хангалттай.
       if (err.response?.status !== 404) {
-        setFailed(true);
+        setFailure(err.response?.data?.message || "Холболтоо шалгаад дахин оролдоно уу.");
         setBusy(false);
         return;
       }
@@ -116,7 +116,7 @@ function DeleteDialog({ food, onClose, onDeleted }) {
         <DialogContentText id="delete-text" sx={{ overflowWrap: "anywhere" }}>
           «{food.productName}» цэснээс устна. Буцаах боломжгүй.
         </DialogContentText>
-        {failed && <Alert severity="error" sx={{ mt: 2 }}>Устгаж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.</Alert>}
+        {failure && <Alert severity="error" sx={{ mt: 2 }}>Устгаж чадсангүй. {failure}</Alert>}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={busy} color="inherit" autoFocus>Болих</Button>

@@ -6,6 +6,7 @@ import {
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
 import ShoppingBagOutlinedIcon from "@mui/icons-material/ShoppingBagOutlined";
+import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
 
 const LINKS = [
@@ -18,7 +19,17 @@ export const Navbar = () => {
   const [open, setOpen] = useState(false);
   const { getTotalCartCount } = useContext(ShopContext);
   const count = getTotalCartCount();
+  const { user, logout } = useAuth();
   const close = () => setOpen(false);
+  const links = user?.role === "admin" ? [...LINKS, { to: "/adminb", label: "Админ" }] : LINKS;
+  const handleLogout = async () => {
+    close();
+    try {
+      await logout();
+    } catch (err) {
+      console.error(err); // гарч чадаагүй бол «Гарах» товч хэвээр үлдэнэ
+    }
+  };
 
   return (
     <AppBar position="sticky" color="default" elevation={0} sx={{ bgcolor: "background.default", borderBottom: 1, borderColor: "divider" }}>
@@ -32,7 +43,7 @@ export const Navbar = () => {
           </Typography>
 
           <Box component="nav" aria-label="Үндсэн цэс" sx={{ display: { xs: "none", md: "flex" }, gap: 0.5 }}>
-            {LINKS.map(({ to, label, end }) => (
+            {links.map(({ to, label, end }) => (
               <Button
                 key={to} component={NavLink} to={to} end={end} color="inherit"
                 sx={{ color: "text.secondary", "&.active": { color: "text.primary", bgcolor: "background.paper" } }}
@@ -47,8 +58,11 @@ export const Navbar = () => {
           <IconButton component={RouterLink} to="/cart" color="inherit" aria-label={`Сагс, ${count} хоол`}>
             <Badge badgeContent={count} color="primary"><ShoppingBagOutlinedIcon /></Badge>
           </IconButton>
-          <Button component={RouterLink} to="/login" variant="contained" color="secondary" sx={{ display: { xs: "none", md: "inline-flex" } }}>
-            Нэвтрэх
+          <Button
+            {...(user ? { onClick: handleLogout, variant: "outlined" } : { component: RouterLink, to: "/login", variant: "contained" })}
+            color="secondary" sx={{ display: { xs: "none", md: "inline-flex" } }}
+          >
+            {user ? "Гарах" : "Нэвтрэх"}
           </Button>
           <IconButton color="inherit" aria-label="Цэс нээх" onClick={() => setOpen(true)} sx={{ display: { md: "none" } }}>
             <MenuIcon />
@@ -62,7 +76,7 @@ export const Navbar = () => {
             <IconButton aria-label="Цэс хаах" onClick={close}><CloseIcon /></IconButton>
           </Box>
           <List>
-            {[...LINKS, { to: "/login", label: "Нэвтрэх" }].map(({ to, label, end }) => (
+            {[...links, ...(user ? [] : [{ to: "/login", label: "Нэвтрэх" }])].map(({ to, label, end }) => (
               <ListItemButton
                 key={to} component={NavLink} to={to} end={end} onClick={close}
                 sx={{ borderRadius: 2, "&.active": { bgcolor: "divider" } }}
@@ -70,6 +84,11 @@ export const Navbar = () => {
                 <ListItemText primary={label} />
               </ListItemButton>
             ))}
+            {user && (
+              <ListItemButton onClick={handleLogout} sx={{ borderRadius: 2 }}>
+                <ListItemText primary="Гарах" />
+              </ListItemButton>
+            )}
           </List>
         </Box>
       </Drawer>

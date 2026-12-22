@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { Alert, Button, Stack } from "@mui/material";
-import { logout } from "../../api";
+import { useAuth } from "../../context/auth-context";
 import Page from "../../ui/Page";
 
 function Admin() {
-  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -13,8 +13,7 @@ function Admin() {
     setBusy(true);
     setFailed(false);
     try {
-      await logout();
-      navigate("/login");
+      await logout(); // гармагц нэвтрэх хуудас руу шилжинэ
     } catch (err) {
       console.error(err);
       setFailed(true);
