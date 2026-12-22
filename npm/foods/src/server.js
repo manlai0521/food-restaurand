@@ -1,5 +1,5 @@
-// // This is your test secret API key.
-// const stripe = require('stripe')('sk_test_51N6ANEJ8KPkCZuRI1pQY0xvDAuLuTImlhcNdPQHjNks2mXjlyNrq0lUb6mORxm1eMm6EqkhJw9q3QthdqEXaWlun00PmGeDZer');
+// // Stripe-ийн нууц түлхүүрийг кодод бичихгүй, орчны хувьсагчаар өгнө.
+// const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 // const express = require('express');
 // const app = express();
 // app.use(express.static('public'));

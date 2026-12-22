@@ -1,37 +1,43 @@
-import React from 'react'
-import axios from 'axios';
-
+import React, { useState } from "react";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Alert, Button, Stack } from "@mui/material";
+import { logout } from "../../api";
+import Page from "../../ui/Page";
 
 function Admin() {
-    const handleLogout = () => {
-        axios.get('http://localhost:8081/logout')
-        .then(res => {
-            window.location.reload();
-        })
-        .catch(err => console.log(err))
-    }
-  return (
-    <div>
-        <ul className='nav justify-content-center'>
-            <li className='nav-item'>
-                <a className='nav-link' aria-current="page" href="#">Home</a>
-            </li>
-            <li className='nav-item'>
-                <a className='nav-link' href="#">Contact</a>
-            </li>
-            <li className='nav-item'>
-                <button onClick={handleLogout}
-                className='nav-link outline-0 border-0 bg-transparent text-primary'
-                href="#">Logout  </button>
-            </li>
-        </ul>
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-<div className='container'>
-        <h2>welcome to admin page</h2>
-        </div>
-     
-    </div>
-  )
+  const handleLogout = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await logout();
+      navigate("/login");
+    } catch (err) {
+      console.error(err);
+      setFailed(true);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page title="Админ хуудас" intro="Цэсийн хоолыг нэмж, засаж, устгана.">
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+        <Button component={RouterLink} to="/form" variant="contained">Хоол удирдах</Button>
+        <Button component={RouterLink} to="/" variant="outlined" color="secondary">Хоолны цэс</Button>
+        <Button onClick={handleLogout} disabled={busy} color="inherit">
+          {busy ? "Гарч байна…" : "Гарах"}
+        </Button>
+      </Stack>
+      {failed && (
+        <Alert severity="error" sx={{ mt: 3 }}>
+          Гарч чадсангүй. Холболтоо шалгаад дахин оролдоно уу.
+        </Alert>
+      )}
+    </Page>
+  );
 }
 
-export default Admin
+export default Admin;

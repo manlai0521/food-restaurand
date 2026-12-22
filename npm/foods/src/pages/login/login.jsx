@@ -1,62 +1,72 @@
-import React, { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import Validation from  './loginvalidation';
+import React, { useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { Alert, Button, IconButton, InputAdornment, Stack, TextField } from "@mui/material";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import Page from "../../ui/Page";
+import validate from "./loginvalidation";
+
+// Бүртгүүлэх хуудас мөн ашиглана.
+export function PasswordField(props) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <TextField
+      label="Нууц үг" name="password" type={visible ? "text" : "password"}
+      slotProps={{
+        input: {
+          endAdornment: (
+            <InputAdornment position="end">
+              <IconButton
+                edge="end" aria-label={visible ? "Нууц үг нуух" : "Нууц үг харуулах"}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <VisibilityOffIcon /> : <VisibilityIcon />}
+              </IconButton>
+            </InputAdornment>
+          ),
+        },
+      }}
+      {...props}
+    />
+  );
+}
 
 export const Login = () => {
-  const [ values, setValues] =useState({
-    email: '',
-    password: ''
-  })
-  const navigate = useNavigate();
+  const [values, setValues] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
-       
-  const handleInput = (event) => {
-   setValues(prev => ({...prev, [event.target.name]: [event.target.value]}))
-  }
+  const [checked, setChecked] = useState(false);
+
+  const handleInput = ({ target }) => {
+    setValues((prev) => ({ ...prev, [target.name]: target.value }));
+    setErrors((prev) => ({ ...prev, [target.name]: undefined }));
+    setChecked(false);
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
-    setErrors(Validation(values));
-  }
+    const found = validate(values);
+    const firstInvalid = ["email", "password"].find((name) => found[name]);
+    setErrors(found);
+    setChecked(!firstInvalid);
+    if (firstInvalid) event.currentTarget.elements.namedItem(firstInvalid).focus();
+  };
 
-//   useEffect(() => {
-//     axios.get('http://localhost:8081')
-//     .then( res => {
-//       if(res.data.valid){
-//         navigate('/');
-//       } else {
-//         navigate('/login')
-//       }
-//     })
-//     .catch(err => console.log(err))
-//   }, [])
-
-return(
-  <div className='d-flex justify-content-center align-items-center vh-100'>
-    <div className='bg-white p-3 rounded w-25'> 
-    <h2>Нэвтрэх</h2>
-      <form action=""  onSubmit={handleSubmit}>
-        <div className='mb-3'>
-          <label htmlFor='email'><strong>Имэйл</strong></label>
-          <input type="email" placeholder='Имэйл хаяг оруулах' name='email'
-         onChange={handleInput}
-        className='form-control rounded-0'  />
-        
-{errors.email && <span className='text-danger'>{errors.email}</span>}
-          </div>
-          <div className='mb-3'>
-            <label htmlFor='password'>Нууц үг</label>
-            <input type='password' placeholder='Нууц үг оруулах' name='password'
-                         onChange={handleInput}    className='form-control rounded-0' />
-           {errors.password && <span className='text-danger'>{errors.password}</span>}
-  
-          </div>
-          <button type='submit' className='btn btn-success w-100 rounded-0'> Нэвтрэх </button>
-          
-          <Link to="/signup" className='btn btn-default border w-100 bg-light rounded-0 text-decoration-none'> Шинэ хаяг үүсгэх </Link>
-      </form>
-    </div>
-  </div>
-)   
+  return (
+    <Page title="Нэвтрэх" maxWidth="xs">
+      <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
+        <TextField
+          label="Имэйл" name="email" type="email" autoComplete="email"
+          value={values.email} onChange={handleInput}
+          error={Boolean(errors.email)} helperText={errors.email}
+        />
+        <PasswordField
+          autoComplete="current-password" value={values.password} onChange={handleInput}
+          error={Boolean(errors.password)} helperText={errors.password}
+        />
+        {checked && <Alert severity="info">Нэвтрэх хэсэг серверт хараахан холбогдоогүй байна.</Alert>}
+        <Button type="submit" variant="contained" size="large">Нэвтрэх</Button>
+        <Button component={RouterLink} to="/signup" color="secondary">Шинэ хаяг үүсгэх</Button>
+      </Stack>
+    </Page>
+  );
 };
-

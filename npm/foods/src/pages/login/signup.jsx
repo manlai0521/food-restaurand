@@ -1,86 +1,71 @@
-import axios from "axios";
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import Validation from "./signupvalidation";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Alert, Button, Stack, TextField } from "@mui/material";
+import { signup } from "../../api";
+import Page from "../../ui/Page";
+import { PasswordField } from "./login";
+import { PASSWORD_HINT } from "./loginvalidation";
+import validate from "./signupvalidation";
 
 function Signup() {
-  const [values, setValues] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-  const [errors, setErrors] = useState({})
-  const handleInput = (event) => {
-    setValues(prev => ({...prev, [event.target.name]: [event.target.value]}))
-  }
-  const handleSubmit = (event) => {
-    event.preventDefautlt();
-    setErrors(Validation(values));
-    if(errors.name === "" && errors.email === "" && errors.password === ""){
-axios.post('http://localhost:8081/signup')
+  const navigate = useNavigate();
+  const [values, setValues] = useState({ name: "", email: "", password: "" });
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
+
+  const handleInput = ({ target }) => {
+    setValues((prev) => ({ ...prev, [target.name]: target.value }));
+    setErrors((prev) => ({ ...prev, [target.name]: undefined }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const found = validate(values);
+    const firstInvalid = ["name", "email", "password"].find((name) => found[name]);
+    setErrors(found);
+    setFailure("");
+    if (firstInvalid) {
+      event.currentTarget.elements.namedItem(firstInvalid).focus();
+      return;
     }
-  }
+    setSaving(true);
+    try {
+      await signup({ ...values, name: values.name.trim() });
+      navigate("/login");
+    } catch (err) {
+      setFailure(err.response?.status === 404
+        ? "Бүртгүүлэх хэсэг серверт хараахан холбогдоогүй байна."
+        : "Хаяг үүсгэж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.");
+      setSaving(false);
+    }
+  };
+
   return (
-    <div className="d-flex justify-content-center align-items-center vh-100">
-      <div className="bg-white p-3 rounded w-25">
-        <h2>Sign-up</h2>
-        <form action=""  onSubmit={handleSubmit}>
-          <div className="mb-3">
-            <label htmlFor="name">
-              <strong>Нэр </strong>
-            </label>
-            <input
-              type="text"
-              placeholder="Нэр оруулах"
-              name="name"
-              className="form-control rounded-0"
-              onChange={handleInput}
-            />
-            {errors.name && <span className="text-danger">{errors.name}</span>}
-          </div>
-          <div className="mb-3">
-            <label htmlFor="email">
-              <strong>Имэйл </strong>
-            </label>
-            <input
-              type="email"
-              placeholder="Имэйл оруулах"
-              className="form-control rounded-0"
-              name="email"
-              onChange={handleInput}
-            />
-            {errors.email && (
-              <span className="text-danger">{errors.email}</span>
-            )}
-          </div>
-          <div className="mb-3">
-            <label htmlFor="password">
-              <strong>Нууц үг </strong>
-            </label>
-            <input
-              type="password"
-              placeholder="Нууц үг оруулах"
-              className="form-control rounded-0" 
-              name="password"
-              onChange={handleInput}
-            />
-            {errors.password && (
-              <span className="text-danger">{errors.password}</span>
-            )}
-          </div>
-          <button type="submit" className="btn btn-success w-100 rounded-0">
-            Signup
-          </button>
-          <p>Your agree terms</p>
-          <Link
-            to="/login"
-            className="btn btn-default border w-100 bg-light rounded-0 text-decoration-none"
-          >
-            Log in
-          </Link>
-        </form>
-      </div>
-    </div>
+    <Page title="Шинэ хаяг үүсгэх" maxWidth="xs">
+      <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
+        <TextField
+          label="Нэр" name="name" autoComplete="name" disabled={saving}
+          value={values.name} onChange={handleInput}
+          error={Boolean(errors.name)} helperText={errors.name}
+        />
+        <TextField
+          label="Имэйл" name="email" type="email" autoComplete="email" disabled={saving}
+          value={values.email} onChange={handleInput}
+          error={Boolean(errors.email)} helperText={errors.email}
+        />
+        <PasswordField
+          autoComplete="new-password" disabled={saving}
+          value={values.password} onChange={handleInput}
+          error={Boolean(errors.password)} helperText={errors.password || PASSWORD_HINT}
+        />
+        {failure && <Alert severity="error">{failure}</Alert>}
+        <Button type="submit" variant="contained" size="large" disabled={saving}>
+          {saving ? "Үүсгэж байна…" : "Хаяг үүсгэх"}
+        </Button>
+        <Button component={RouterLink} to="/login" color="secondary">Нэвтрэх хуудас руу очих</Button>
+      </Stack>
+    </Page>
   );
 }
 

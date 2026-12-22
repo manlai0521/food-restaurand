@@ -1,3 +1,26 @@
+# Хоолны захиалгын сайт
+
+Сервер (Node 22.13 буюу түүнээс шинэ):
+
+```
+cd npm/server
+npm start
+```
+
+Өгөгдөл SQLite-ийн `npm/server/data/food.db` файлд хадгалагдана. Файлыг сервер анх асахдаа өөрөө үүсгэж, цэсээр дүүргэнэ. Нөөцлөхдөө серверээ зогсоогоод `data`, `uploads` хавтсыг хуулна. Vercel зэрэг байнгын дискгүй хост дээр энэ файл алга болно.
+
+Сайт:
+
+```
+cd npm/foods
+npm install
+npm run web
+```
+
+Тест: хавтас бүрд `npm test`. Серверийн хандалтыг `DB_FILE`, `PORT`, `HOST`, `CORS_ORIGIN` хувьсагчаар солино. Хоол нэмэх, засах, устгах замд нэвтрэлт шалгадаггүй тул нэвтрэлт нэмэхээс өмнө серверийг интернэтэд нээж болохгүй.
+
+---
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

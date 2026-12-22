@@ -157,3 +157,24 @@ export const PRODUCTS = [
   },
 ];
 export default PRODUCTS;
+
+// Серверийн анхны цэсийн зургууд ("menu/1.png" гэх мэт нэрээр хадгалагддаг).
+export const MENU_IMAGES = {
+  "menu/1.png": product1,
+  "menu/2.png": product2,
+  "menu/3.png": product3,
+  "menu/4.png": product4,
+  "menu/5.png": product5,
+  "menu/6.png": product6,
+  "menu/11.png": product11,
+  "menu/22.png": product22,
+  "menu/33.png": product33,
+  "menu/44.png": product44,
+  "menu/55.png": product55,
+  "menu/66.png": product66,
+  "menu/12.png": product12,
+  "menu/13.png": product13,
+  "menu/14.png": product14,
+  "menu/15.png": product15,
+  "menu/16.png": product16,
+};
