@@ -178,3 +178,22 @@ test("нэвтэрсний дараа очих гэж байсан хуудас 
   click("button", "Гарах");
   expect(await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" })).toBeInTheDocument();
 });
+
+test("онцлох хоолны орцыг салгаж, буцааж нийлүүлнэ", async () => {
+  api.getFoods.mockResolvedValue([{ ...FOOD, description: "сонгино, Үхрийн мах, , чихэр" }]);
+  open("/");
+  const list = await screen.findByLabelText("Хуушуур: орц");
+  expect(list).not.toBeVisible();
+  click("button", "Орцыг салгах");
+  expect(list).toBeVisible();
+  expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Сонгино", "Үхрийн мах", "Чихэр"]);
+  click("button", "Орцыг нийлүүлэх");
+  expect(list).not.toBeVisible();
+});
+
+test("орцгүй хоолонд салгах товч гарахгүй", async () => {
+  api.getFoods.mockResolvedValue([{ ...FOOD, description: "" }]);
+  open("/");
+  await screen.findByRole("heading", { level: 2, name: "Хуушуур" });
+  expect(screen.queryByRole("button", { name: "Орцыг салгах" })).not.toBeInTheDocument();
+});
