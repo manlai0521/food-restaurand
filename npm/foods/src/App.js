@@ -8,6 +8,7 @@ import theme from "./theme";
 import { AuthProvider } from "./context/auth-context";
 import { ShopContextProvider } from "./context/shop-context";
 import RequireAdmin from "./ui/RequireAdmin";
+import WaitForMenu from "./ui/WaitForMenu";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
 import Product12 from "./pages/shop/product12";
@@ -42,10 +43,12 @@ function App() {
           <Routes>
             <Route path="/" element={<Shop />} />
             <Route path="/products" element={<Navigate to="/" replace />} />
-            <Route path="/cart" element={<Cart />} />
-            <Route path="/option" element={<Option />} />
-            <Route path="/card" element={<Card />} />
-            <Route path="/qpay" element={<Qpay />} />
+            <Route element={<WaitForMenu />}>
+              <Route path="/cart" element={<Cart />} />
+              <Route path="/option" element={<Option />} />
+              <Route path="/card" element={<Card />} />
+              <Route path="/qpay" element={<Qpay />} />
+            </Route>
             <Route path="/feedback" element={<Feedback />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
@@ -62,7 +65,9 @@ function App() {
               <Route path="/read/:id" element={<Read />} />
               <Route path="/edit/:id" element={<Update />} />
               <Route path="/piechart" element={<Piechart />} />
-              <Route path="/cart1" element={<Cart1 />} />
+              <Route element={<WaitForMenu />}>
+                <Route path="/cart1" element={<Cart1 />} />
+              </Route>
             </Route>
           </Routes>
         </Router>
