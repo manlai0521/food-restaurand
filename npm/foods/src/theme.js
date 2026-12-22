@@ -38,6 +38,9 @@ const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         "html, body, #root": { minHeight: "100%" },
+        // Expo-гийн вэб загвар body, #root хоёрыг хэвтээ flex болгодог. Тэгвэл толгой хэсэг, хуудас хоёр зэрэгцэж,
+        // хуудас дэлгэцээс гарна.
+        "body, #root": { display: "block" },
         "::selection": { background: palette.herb, color: palette.pine },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": { animation: "none !important", transition: "none !important" },

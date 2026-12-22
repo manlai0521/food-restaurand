@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -117,4 +119,23 @@ test("бүртгүүлэх маягт утгыг илгээж, 404 үед тай
   click("button", "Хаяг үүсгэх");
   expect(await screen.findByText(/серверт хараахан холбогдоогүй/)).toBeInTheDocument();
   expect(api.signup).toHaveBeenCalledWith({ name: "Бат", email: "bat@example.com", password: "Abcdefg1" });
+});
+
+test("Expo-гийн вэб загвар дотор толгой хэсэг, хуудас хоёр дээр доороо байрлана", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../node_modules/@expo/webpack-config/web-default/index.html"), "utf8");
+  const style = document.createElement("style");
+  style.textContent = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
+  document.head.prepend(style); // хуудсанд хамгийн түрүүнд ордог
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.append(root);
+  expect(getComputedStyle(root).display).toBe("flex");
+
+  window.history.pushState({}, "", "/");
+  render(<App />, { container: root });
+  expect(getComputedStyle(root).display).toBe("block");
+  expect(getComputedStyle(document.body).display).toBe("block");
+  cleanup();
+  root.remove();
+  style.remove();
 });
