@@ -1,9 +1,12 @@
-import React from 'react'
+import React from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { Button } from "@mui/material";
+import Page from "../ui/Page";
 
-function Piechart() {
+export default function Piechart() {
   return (
-    <div>Piechart</div>
-  )
+    <Page title="Анализ" intro="Анализ хараахан бэлэн болоогүй байна.">
+      <Button component={RouterLink} to="/form" variant="outlined" color="secondary">Хоолны жагсаалт руу очих</Button>
+    </Page>
+  );
 }
-
-export default Piechart

@@ -1,47 +1,46 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import emailjs from "@emailjs/browser";
-import "./feedback.css";
+import { Alert, Button, Stack, TextField } from "@mui/material";
+import Page from "../ui/Page";
 
+export default function Feedback() {
+  const [status, setStatus] = useState("idle"); // idle | sending | sent | error
+  const [formKey, setFormKey] = useState(0);
 
-export default function Feedback () {
-  const form = useRef()
-
-  const sendEmail = (e) => {
+  const sendEmail = async (e) => {
     e.preventDefault();
-
-    emailjs.sendForm("service_94ohtb5",
-     "template_84s83wd", 
-     form.current, 
-     "5puzLHPn6bMSYQmQ4")
-      .then((result) => {
-          console.log(result.text);
-      }, (error) => {
-          console.log(error.text);
-      });
-      e.target.reset()
+    const form = e.currentTarget;
+    setStatus("sending");
+    try {
+      await emailjs.sendForm("service_94ohtb5", "template_84s83wd", form, "5puzLHPn6bMSYQmQ4");
+      setFormKey((key) => key + 1); // маягтыг хоосноор дахин үүсгэнэ
+      setStatus("sent");
+    } catch (error) {
+      console.error(error);
+      setStatus("error");
+    }
   };
 
+  const sending = status === "sending";
 
-  return(
-    <section>
-      <div className="container"> 
-        <h2 className="--text-center">Санал хүсэлт
-        </h2>
-        <div className="form-group">
-        <form ref={form} onSubmit={sendEmail} className="--form-control --card --flex-center --dir-column">
-          <input type="text" placeholder="Нэр" name="user_name" required /> 
-          <input type="email" placeholder="Имайл" name="user_email" required />
-          <input type="text" placeholder="s17ud1109015@nmit.edu.mn"  name="subject" required /> 
-          <textarea name="message" cols="30" rows="10"></textarea>
-          <button type="submit" className="--btn--btn-primary" >Илгээх</button>
-        
-        </form>
-        </div>
-      </div>
-
-    </section>
-
-
-
-  )
+  return (
+    <Page title="Санал хүсэлт" maxWidth="sm">
+      {/* Талбарын name-үүдийг EmailJS загвар ашигладаг тул өөрчилж болохгүй. */}
+      <Stack key={formKey} component="form" onSubmit={sendEmail} spacing={2.5}>
+        <TextField id="feedback-name" name="user_name" label="Нэр" autoComplete="name" required />
+        <TextField id="feedback-email" name="user_email" type="email" label="Имэйл" autoComplete="email" required />
+        <TextField id="feedback-subject" name="subject" label="Гарчиг" required />
+        <TextField id="feedback-message" name="message" label="Санал хүсэлт" multiline minRows={6} required />
+        <Button type="submit" variant="contained" size="large" disabled={sending} sx={{ alignSelf: { sm: "flex-start" } }}>
+          {sending ? "Илгээж байна…" : "Илгээх"}
+        </Button>
+      </Stack>
+      {status === "sent" && <Alert severity="success" sx={{ mt: 3 }}>Таны санал илгээгдлээ</Alert>}
+      {status === "error" && (
+        <Alert severity="error" sx={{ mt: 3 }}>
+          Санал илгээгдсэнгүй. Интернэт холболтоо шалгаад дахин илгээнэ үү.
+        </Alert>
+      )}
+    </Page>
+  );
 }

@@ -1,71 +1,68 @@
-import  './ss.css';
-import { BrowserRouter as Router, Routes, Route, BrowserRouter } from "react-router-dom";
-import { Navbar } from "./components/navbar";
-import   Shop   from "./pages/shop/shop";
-// import { Contact } from "./pages/contact";
-import { Cart } from "./pages/cart/cart";
-import { Option }  from './pages/option';
-import  { Login }  from './pages/login/login'
-import Signup from './pages/login/signup';
-import Qpay from './card/qpay';
-import { PRODUCTS } from './products';
+import React from "react";
+import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import { CssBaseline, ThemeProvider } from "@mui/material";
+import "@fontsource/noto-serif-display/600.css";
+import "@fontsource/golos-text/400.css";
+import "@fontsource/golos-text/600.css";
+import theme from "./theme";
 import { ShopContextProvider } from "./context/shop-context";
-import Card from './card/card';
-import Home from './pages/login/Home';
-import Piechart from './back/Piechart';
-import Admin from './pages/login/Admin';
-import Read from './back/Read';
-import 'bootstrap/dist/css/bootstrap.min.css'
-import Create from './back/Create';
-import Form from './back/Form';
-import Update from './back/Update';
-import Feedback from './back/Feedback';
-
-import New from './back/New';
-import Choose from './back/choose';
-
-import Product12 from './pages/shop/product12';
-
-import Visitor from './pages/login/visitor';
-import { Adminb } from './back/adminb';
-import { Cart1 } from './pages/cart/cart1';
-
+import { Navbar } from "./components/navbar";
+import Shop from "./pages/shop/shop";
+import Product12 from "./pages/shop/product12";
+import { Cart } from "./pages/cart/cart";
+import { Cart1 } from "./pages/cart/cart1";
+import { Option } from "./pages/option";
+import { Login } from "./pages/login/login";
+import Signup from "./pages/login/signup";
+import Home from "./pages/login/Home";
+import Admin from "./pages/login/Admin";
+import Visitor from "./pages/login/visitor";
+import Card from "./card/card";
+import Qpay from "./card/qpay";
+import { Adminb } from "./back/Adminb";
+import Choose from "./back/choose";
+import Create from "./back/Create";
+import Feedback from "./back/Feedback";
+import Form from "./back/Form";
+import New from "./back/New";
+import Piechart from "./back/Piechart";
+import Read from "./back/Read";
+import Update from "./back/Update";
 
 function App() {
   return (
-    <div className="App">
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
       <ShopContextProvider>
- 
         <Router>
           <Navbar />
           <Routes>
-          <Route path="/adminb" element={<Adminb />} />
-            <Route path="/product12" element={<Product12 />} />
-            <Route path="/visitor" element={<Visitor />} />
-            <Route path="/admin" element={<Admin />} />
             <Route path="/" element={<Shop />} />
-            <Route path="/cart1" element={<Cart1 />} />
-            <Route path="/feedback" element={<Feedback />} />
-            <Route path="/new" element={<New />} />
-            <Route path="/choose" element={<Choose />} />
-            <Route path="/create" element={<Create />} />
-            <Route path='/read/:id' element={<Read />} />
-            <Route path='/edit/:id' element={<Update />} />
-            <Route path="/piechart" element={<Piechart />} />
+            <Route path="/products" element={<Navigate to="/" replace />} />
+            <Route path="/product12" element={<Product12 />} />
             <Route path="/cart" element={<Cart />} />
+            <Route path="/cart1" element={<Cart1 />} />
+            <Route path="/option" element={<Option />} />
+            <Route path="/card" element={<Card />} />
+            <Route path="/qpay" element={<Qpay />} />
+            <Route path="/feedback" element={<Feedback />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
-            <Route path="/card" element={<Card />} />
             <Route path="/home" element={<Home />} />
-            <Route path="/products" element={<PRODUCTS/>} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/visitor" element={<Visitor />} />
+            <Route path="/choose" element={<Choose />} />
+            <Route path="/adminb" element={<Adminb />} />
+            <Route path="/new" element={<New />} />
             <Route path="/form" element={<Form />} />
-            <Route path="/qpay" element={<Qpay />} />
-            <Route path="/option" element={<Option />} />
+            <Route path="/create" element={<Create />} />
+            <Route path="/read/:id" element={<Read />} />
+            <Route path="/edit/:id" element={<Update />} />
+            <Route path="/piechart" element={<Piechart />} />
           </Routes>
         </Router>
-
       </ShopContextProvider>
-    </div>
+    </ThemeProvider>
   );
 }
 

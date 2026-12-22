@@ -1,3 +1,24 @@
+# Хоолны захиалгын сайт
+
+Сервер (MySQL-ийн `signup` сан, `food` хүснэгт хэрэгтэй):
+
+```
+cd npm/server
+npm start
+```
+
+Сайт:
+
+```
+cd npm/foods
+npm install
+npm run web
+```
+
+Тест: хавтас бүрд `npm test`. Серверийн хандалтыг `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PORT`, `HOST`, `CORS_ORIGIN` хувьсагчаар солино. Хоол нэмэх, засах, устгах замд нэвтрэлт шалгадаггүй тул нэвтрэлт нэмэхээс өмнө серверийг интернэтэд нээж болохгүй.
+
+---
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

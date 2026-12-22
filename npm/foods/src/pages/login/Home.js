@@ -1,32 +1,46 @@
-import axios from "axios";
-import React, { useEffect, useState } from "react";
-import {  useNavigate } from "react-router-dom"
-import Visitor from "./visitor";
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import { getSession } from "../../api";
+import Page from "../../ui/Page";
 import Admin from "./Admin";
-
-
+import Visitor from "./visitor";
 
 function Home() {
-const [role, setRole ] = useState('');
-const navigate = useNavigate()
+  const navigate = useNavigate();
+  const [role, setRole] = useState(null);
+  const [failed, setFailed] = useState(false);
 
-axios.defaults.withCredentials = true;
-useEffect(() => {
-    axios.get('http://localhost:8081')
-    .then(res => {
-        if (res.data.valid){
-            setRole(res.data.role)  
-        } else {
-            navigate('/login')
-        }
-    })
-    .catch(err => console.log(err))
-},[])
-return( 
-    <div>
-        {role === "admin" && <Admin />}
-        {role === "visitor" && <Visitor />}
-    </div>
-)
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const data = await getSession();
+      if (data?.valid) setRole(data.role);
+      else navigate("/login", { replace: true });
+    } catch (err) {
+      console.error(err);
+      setFailed(true);
+    }
+  }, [navigate]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (role === "admin") return <Admin />;
+  if (role) return <Visitor />;
+
+  return (
+    <Page>
+      {failed ? (
+        <Alert severity="error" action={<Button color="inherit" onClick={load}>Дахин оролдох</Button>}>
+          Сервертэй холбогдсонгүй. Холболтоо шалгаад дахин оролдоно уу.
+        </Alert>
+      ) : (
+        <Box sx={{ display: "grid", placeItems: "center", py: 10 }}>
+          <CircularProgress color="secondary" aria-label="Ачаалж байна" />
+        </Box>
+      )}
+    </Page>
+  );
 }
+
 export default Home;
