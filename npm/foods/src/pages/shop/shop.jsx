@@ -1,17 +1,13 @@
-import React, { useContext, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Box, Button, Container, Paper, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import { foodImageUrl } from "../../api";
 import { ShopContext } from "../../context/shop-context";
-import useFoods from "../../hooks/useFoods";
-import { PRODUCTS } from "../../products";
 import FoodImage from "../../ui/FoodImage";
 import { Product } from "./product";
 
 const ALL = "Бүгд";
-const TYPES = [ALL, ...new Set(PRODUCTS.map((product) => product.productType))];
-const FEATURED = PRODUCTS.find((product) => product.id === 4);
+const FEATURED_ID = 4;
 
 const gridSx = {
   display: "grid",
@@ -47,9 +43,9 @@ const filterSx = {
   },
 };
 
-function Hero({ onShowMenu }) {
+function Hero({ featured, onShowMenu }) {
   const { addToCart, cartItems } = useContext(ShopContext);
-  const count = cartItems[FEATURED.id] || 0;
+  const count = featured ? cartItems[featured.id] || 0 : 0;
   const label = count > 0 ? `Захиалах (${count})` : "Захиалах";
 
   return (
@@ -74,10 +70,10 @@ function Hero({ onShowMenu }) {
         </Box>
       </Box>
 
-      <Box>
+      {featured && <Box>
         <FoodImage
-          src={FEATURED.productImage}
-          alt={FEATURED.productName}
+          src={featured.productImage}
+          alt={featured.productName}
           sx={{ height: { xs: 340, md: "min(56vh, 520px)" }, minHeight: 300, borderRadius: "28px", objectPosition: "50% 68%" }}
         />
         <Paper
@@ -97,17 +93,17 @@ function Hero({ onShowMenu }) {
           }}
         >
           <Box>
-            <Typography variant="h3" component="h2">{FEATURED.productName}</Typography>
-            <Typography color="text.secondary">Үнэ: {FEATURED.price}</Typography>
+            <Typography variant="h3" component="h2">{featured.productName}</Typography>
+            <Typography color="text.secondary">Үнэ: {featured.price}</Typography>
           </Box>
           <Button
             variant="contained" color="secondary" startIcon={<AddIcon />}
-            aria-label={`${label}, ${FEATURED.productName}`} onClick={() => addToCart(FEATURED.id)}
+            aria-label={`${label}, ${featured.productName}`} onClick={() => addToCart(featured.id)}
           >
             {label}
           </Button>
         </Paper>
-      </Box>
+      </Box>}
     </Box>
   );
 }
@@ -115,8 +111,13 @@ function Hero({ onShowMenu }) {
 function Shop() {
   const [type, setType] = useState(ALL);
   const menuRef = useRef(null);
-  const { status, foods } = useFoods();
-  const visible = type === ALL ? PRODUCTS : PRODUCTS.filter((product) => product.productType === type);
+  const { menu, loadMenu } = useContext(ShopContext);
+  const types = [ALL, ...new Set(menu.map((product) => product.productType))];
+  // Сонгосон төрлийн хоол бүгд хасагдсан бол бүх цэсийг харуулна.
+  const shownType = types.includes(type) ? type : ALL;
+  const visible = shownType === ALL ? menu : menu.filter((product) => product.productType === shownType);
+
+  useEffect(() => { loadMenu(); }, [loadMenu]);
 
   const showMenu = () => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -125,31 +126,21 @@ function Shop() {
 
   return (
     <Container component="main" maxWidth="lg" sx={{ pb: { xs: 6, md: 10 } }}>
-      <Hero onShowMenu={showMenu} />
+      <Hero featured={menu.find((product) => product.id === FEATURED_ID) || menu[0]} onShowMenu={showMenu} />
 
       <Box component="section" ref={menuRef} aria-labelledby="menu-title" sx={{ pt: { xs: 3, md: 5 }, scrollMarginTop: 72 }}>
         <Typography id="menu-title" variant="h2" sx={{ mb: 2 }}>Хоолны цэс</Typography>
         <ToggleButtonGroup
-          exclusive value={type} aria-label="Хоолны төрөл" sx={filterSx}
+          exclusive value={shownType} aria-label="Хоолны төрөл" sx={filterSx}
           onChange={(event, next) => { if (next !== null) setType(next); }}
         >
-          {TYPES.map((name) => <ToggleButton key={name} value={name}>{name}</ToggleButton>)}
+          {types.map((name) => <ToggleButton key={name} value={name}>{name}</ToggleButton>)}
         </ToggleButtonGroup>
         <Box sx={gridSx}>
           {visible.map((product) => <Product key={product.id} data={product} />)}
         </Box>
+        {menu.length === 0 && <Typography color="text.secondary">Цэсэнд одоогоор хоол алга.</Typography>}
       </Box>
-
-      {status === "ready" && foods.length > 0 && (
-        <Box component="section" aria-labelledby="new-title" sx={{ pt: { xs: 7, md: 10 } }}>
-          <Typography id="new-title" variant="h2" sx={{ mb: 3 }}>Шинэ хоол</Typography>
-          <Box sx={gridSx}>
-            {foods.map((food) => (
-              <Product key={food.id} data={{ ...food, productImage: foodImageUrl(food.productImage) }} displayOnly />
-            ))}
-          </Box>
-        </Box>
-      )}
     </Container>
   );
 }

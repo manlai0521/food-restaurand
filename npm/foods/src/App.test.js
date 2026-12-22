@@ -22,7 +22,7 @@ const click = (role, name) => fireEvent.click(screen.getByRole(role, { name }));
 
 beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => {});
-  api.getFoods.mockResolvedValue([FOOD]);
+  api.getFoods.mockResolvedValue([...PRODUCTS, FOOD].map((food, i) => (food === FOOD ? FOOD : { ...food, id: i + 100 })));
   api.getFood.mockResolvedValue(FOOD);
   [api.createFood, api.updateFood, api.deleteFood].forEach((fn) => fn.mockResolvedValue({}));
 });
@@ -46,7 +46,7 @@ test.each([
 
 test("төрлөөр шүүж, сагсанд нэмж, картаар баталгаажуулна", async () => {
   open("/");
-  await screen.findByText("Шинэ хоол");
+  await screen.findByRole("heading", { level: 3, name: "Хуушуур" });
   click("button", "Уух зүйлс");
   expect(screen.queryByRole("heading", { level: 3, name: "Цуйван" })).not.toBeInTheDocument();
   click("button", "Захиалах, Americano");

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { MENU_IMAGES } from "./products";
 
 // npm/server/index.js энэ хаяг дээр ажиллана.
 export const API_URL = "http://localhost:8081";
@@ -10,12 +11,12 @@ export const FOOD_TYPES = ["1-р хоол", "2-р хоол", "Уух зүйлс"
 export async function getFoods() {
   const { data } = await api.get("/");
   if (!Array.isArray(data)) throw new Error("Серверээс хоолны жагсаалт ирсэнгүй");
-  return data.map(normalizeFood);
+  return data;
 }
 
 export async function getFood(id) {
   const { data } = await api.get(`/read/${id}`);
-  return Array.isArray(data) && data[0] ? normalizeFood(data[0]) : null;
+  return data[0] ?? null;
 }
 
 // values: { name, price, description, type, image }
@@ -26,23 +27,10 @@ export const signup = (values) => api.post("/signup", values);
 export const logout = () => api.get("/logout");
 export const getSession = async () => (await api.get("/")).data;
 
-// MySQL баганын нэрийн том, жижиг үсэг хүснэгтээс хамаарч өөр ирж болно.
-function normalizeFood(row) {
-  const lower = {};
-  Object.keys(row).forEach((key) => { lower[key.toLowerCase()] = row[key]; });
-  return {
-    id: lower.id,
-    productName: lower.productname ?? "",
-    price: lower.price ?? "",
-    description: lower.description ?? "",
-    productType: lower.producttype ?? "",
-    productImage: lower.productimage ?? "",
-  };
-}
-
 // Зургийн хаягийг харуулах боломжтой URL болгоно. Боломжгүй бол null.
 export function foodImageUrl(image) {
   if (!image || typeof image !== "string") return null;
+  if (MENU_IMAGES[image]) return MENU_IMAGES[image];
   if (image.startsWith("/uploads/")) return API_URL + image;
   if (/^(https?:|data:image\/|blob:)/.test(image)) return image;
   // Статик зураг (webpack-ийн гаргасан зам). Хуучин "C:\fakepath\..." утга зураг биш.

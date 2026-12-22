@@ -5,7 +5,6 @@ import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { MAX_COUNT, ShopContext } from "../../context/shop-context";
-import { PRODUCTS } from "../../products";
 import FoodImage from "../../ui/FoodImage";
 import Page from "../../ui/Page";
 
@@ -99,8 +98,7 @@ export const CartItem = ({ data, readOnly = false }) => {
 
 // Захиалагч (cart) ба ажилтны (cart1) хуудсанд хоёуланд нь ашиглана.
 export const CartView = ({ readOnly = false, children }) => {
-  const { cartItems, getTotalCartAmount } = useContext(ShopContext);
-  const items = PRODUCTS.filter((product) => cartItems[product.id] > 0);
+  const { cartProducts: items, getTotalCartAmount } = useContext(ShopContext);
 
   return (
     <Page title="Таны захиалга">

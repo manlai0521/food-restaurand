@@ -1,6 +1,5 @@
 import express from 'express';
 import cors from 'cors'
-// import session from "express-session"
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
@@ -84,10 +83,6 @@ app.use('/uploads', express.static(uploadsDir, {
     setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff')
 }));
 
-const query = (sql, values) => new Promise((resolve, reject) => {
-    db.query(sql, values, (err, result) => err ? reject(err) : resolve(result));
-});
-
 // Runs a write; if it fails or matches no row, the image just saved for it is removed
 async function writeWithImage(image, write) {
     const saved = await saveImage(image, uploadsDir);
@@ -109,86 +104,25 @@ const route = (handler) => (req, res, next) => {
     handler(req).then((result) => res.json(result)).catch(next);
 };
 
-// app.use(session({
-//     secret: 'secret',
-//     resave: false,
-//     saveUninitialized: false,
-//     cookie: {
-//         secure: false,
-//         maxAge: 1000 * 60 * 60 *24
-//     }
-// }))
-
-// app.get('/', (req, res)=>{
-//     if (req.session.role){
-//         return res.json({valid: true, role: req.session.role})
-
-//     } else {
-//         return res.json({valid: false })
-//     }
-// })
-
-// app.post('/signup', (req, res) => {
-//     const sql = "INSERT INTO login (`name`, `email`, `password`) VALUES (?)";
-//     const values = [
-//         req.body.name,
-//         req.body.email,
-//         req.body.password
-//     ]
-//     db.query(sql, [values], (err, data) => {
-//         if(err) {
-//             return res.json("Error");
-//         }
-//         return res.json(data);
-//     } )
-// } )
-
-
-
-// app.get("/", (req, res)=> {
-//     const sql = "SELECT  * FROM login";
-//     db.query(sql, (err, result) =>{
-//         if(err) return res.json({Message: "error inside"});
-//         return res.json(result);     
-//     })
-// } )
-
-
-
-
-
-// app.get('/logout', (req, res ) => {
-//     req.session.destroy();
-//     return res.json("success")
-// })
-
 //Хоол нэмэх хэсэг
 
-app.get("/", route(() => query("SELECT * FROM food")));
+app.get("/", route(async () => db.list()));
 
-app.get('/read/:id', route(async (req) => {
-    return query("SELECT * FROM food WHERE ID = ?", [parseId(req.params.id)]);
-}));
+app.get('/read/:id', route(async (req) => db.get(parseId(req.params.id))));
 
 // The write routes below have no login check: do not expose this server publicly before adding one.
 app.post('/food', route(async (req) => {
     const food = parseFood(req.body);
-    const sql = "INSERT INTO food (`productName`,`price`,`description`,`productType`, `productImage`) VALUES (?)";
-    return writeWithImage(req.body.image, (image) =>
-        query(sql, [[food.name, food.price, food.description, food.type, image]]));
+    return writeWithImage(req.body.image, (image) => db.create({ ...food, image }));
 }));
 
 app.put('/update/:id', route(async (req) => {
     const id = parseId(req.params.id);
     const food = parseFood(req.body);
-    const sql = 'UPDATE food SET `productName`=?, `Price`=?, `productType`=?, `Description`=?, `productImage`=? WHERE ID=?';
-    return writeWithImage(req.body.image, async (image) =>
-        requireRow(await query(sql, [food.name, food.price, food.type, food.description, image, id])));
+    return writeWithImage(req.body.image, (image) => requireRow(db.update(id, { ...food, image })));
 }));
 
-app.delete('/delete/:id', route(async (req) => {
-    return requireRow(await query("DELETE FROM food WHERE ID = ?", [parseId(req.params.id)]));
-}));
+app.delete('/delete/:id', route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
