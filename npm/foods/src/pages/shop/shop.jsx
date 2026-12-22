@@ -1,9 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Container, Paper, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
+import { Box, Button, Container, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ShopContext } from "../../context/shop-context";
-import FoodImage from "../../ui/FoodImage";
+import FeaturedDish from "./featured-dish";
 import { Product } from "./product";
 
 const ALL = "Бүгд";
@@ -44,10 +43,6 @@ const filterSx = {
 };
 
 function Hero({ featured, onShowMenu }) {
-  const { addToCart, cartItems } = useContext(ShopContext);
-  const count = featured ? cartItems[featured.id] || 0 : 0;
-  const label = count > 0 ? `Захиалах (${count})` : "Захиалах";
-
   return (
     <Box
       component="section"
@@ -70,40 +65,7 @@ function Hero({ featured, onShowMenu }) {
         </Box>
       </Box>
 
-      {featured && <Box>
-        <FoodImage
-          src={featured.productImage}
-          alt={featured.productName}
-          sx={{ height: { xs: 340, md: "min(56vh, 520px)" }, minHeight: 300, borderRadius: "28px", objectPosition: "50% 68%" }}
-        />
-        <Paper
-          elevation={0}
-          sx={{
-            position: "relative",
-            mt: -5,
-            mx: { xs: 2, sm: 4 },
-            p: 2,
-            pl: 2.5,
-            borderRadius: "20px",
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 1.5,
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Box>
-            <Typography variant="h3" component="h2">{featured.productName}</Typography>
-            <Typography color="text.secondary">Үнэ: {featured.price}</Typography>
-          </Box>
-          <Button
-            variant="contained" color="secondary" startIcon={<AddIcon />}
-            aria-label={`${label}, ${featured.productName}`} onClick={() => addToCart(featured.id)}
-          >
-            {label}
-          </Button>
-        </Paper>
-      </Box>}
+      {featured && <FeaturedDish key={featured.id} dish={featured} />}
     </Box>
   );
 }
