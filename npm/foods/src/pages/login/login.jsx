@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, Navigate, useLocation } from "react-router-dom";
 import { Alert, Button, IconButton, InputAdornment, Stack, TextField } from "@mui/material";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import { useAuth } from "../../context/auth-context";
 import Page from "../../ui/Page";
 import validate from "./loginvalidation";
 
@@ -32,24 +33,39 @@ export function PasswordField(props) {
 }
 
 export const Login = () => {
+  const { user, login } = useAuth();
+  const { state } = useLocation();
   const [values, setValues] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
-  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
 
   const handleInput = ({ target }) => {
     setValues((prev) => ({ ...prev, [target.name]: target.value }));
     setErrors((prev) => ({ ...prev, [target.name]: undefined }));
-    setChecked(false);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const found = validate(values);
     const firstInvalid = ["email", "password"].find((name) => found[name]);
     setErrors(found);
-    setChecked(!firstInvalid);
-    if (firstInvalid) event.currentTarget.elements.namedItem(firstInvalid).focus();
+    setFailure("");
+    if (firstInvalid) {
+      event.currentTarget.elements.namedItem(firstInvalid).focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      await login(values);
+    } catch (err) {
+      setFailure(err.response?.data?.message || "Нэвтэрч чадсангүй. Холболтоо шалгаад дахин оролдоно уу.");
+      setSaving(false);
+    }
   };
+
+  // Нэвтэрсэн бол очих гэж байсан хуудас руу нь, эсвэл эрхэд нь тохирох нүүр рүү.
+  if (user) return <Navigate to={state?.from || (user.role === "admin" ? "/adminb" : "/")} replace />;
 
   return (
     <Page title="Нэвтрэх" maxWidth="xs">
@@ -63,8 +79,11 @@ export const Login = () => {
           autoComplete="current-password" value={values.password} onChange={handleInput}
           error={Boolean(errors.password)} helperText={errors.password}
         />
-        {checked && <Alert severity="info">Нэвтрэх хэсэг серверт хараахан холбогдоогүй байна.</Alert>}
-        <Button type="submit" variant="contained" size="large">Нэвтрэх</Button>
+        {state?.registered && !failure && <Alert severity="success">Хаяг үүслээ. Одоо нэвтэрнэ үү.</Alert>}
+        {failure && <Alert severity="error">{failure}</Alert>}
+        <Button type="submit" variant="contained" size="large" disabled={saving}>
+          {saving ? "Нэвтэрч байна…" : "Нэвтрэх"}
+        </Button>
         <Button component={RouterLink} to="/signup" color="secondary">Шинэ хаяг үүсгэх</Button>
       </Stack>
     </Page>

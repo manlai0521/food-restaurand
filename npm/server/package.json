@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test app.test.js",
-    "start": "nodemon index.js"
+    "start": "nodemon index.js",
+    "create-admin": "node --disable-warning=ExperimentalWarning create-admin.js"
   },
   "keywords": [],
   "author": "",

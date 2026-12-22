@@ -24,8 +24,10 @@ export const createFood = (values) => api.post("/food", values);
 export const updateFood = (id, values) => api.put(`/update/${id}`, values);
 export const deleteFood = (id) => api.delete(`/delete/${id}`);
 export const signup = (values) => api.post("/signup", values);
-export const logout = () => api.get("/logout");
-export const getSession = async () => (await api.get("/")).data;
+export const login = async (values) => (await api.post("/login", values)).data;
+export const logout = () => api.post("/logout");
+// { valid: false } эсвэл { valid: true, name, email, role: "admin" | "visitor" }
+export const getSession = async () => (await api.get("/session")).data;
 
 // Зургийн хаягийг харуулах боломжтой URL болгоно. Боломжгүй бол null.
 export function foodImageUrl(image) {

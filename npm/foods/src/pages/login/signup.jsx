@@ -4,8 +4,7 @@ import { Alert, Button, Stack, TextField } from "@mui/material";
 import { signup } from "../../api";
 import Page from "../../ui/Page";
 import { PasswordField } from "./login";
-import { PASSWORD_HINT } from "./loginvalidation";
-import validate from "./signupvalidation";
+import validate, { PASSWORD_HINT } from "./signupvalidation";
 
 function Signup() {
   const navigate = useNavigate();
@@ -32,11 +31,9 @@ function Signup() {
     setSaving(true);
     try {
       await signup({ ...values, name: values.name.trim() });
-      navigate("/login");
+      navigate("/login", { state: { registered: true } });
     } catch (err) {
-      setFailure(err.response?.status === 404
-        ? "Бүртгүүлэх хэсэг серверт хараахан холбогдоогүй байна."
-        : "Хаяг үүсгэж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.");
+      setFailure(err.response?.data?.message || "Хаяг үүсгэж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.");
       setSaving(false);
     }
   };
