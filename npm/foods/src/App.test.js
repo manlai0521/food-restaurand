@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom";
 import App from "./App";
 import * as api from "./api";
+import { CART_KEY, parseCart } from "./context/saved-cart";
 import { PRODUCTS } from "./products";
 
 jest.mock("./api", () => ({
@@ -27,6 +28,7 @@ const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { 
 const click = (role, name) => fireEvent.click(screen.getByRole(role, { name }));
 
 beforeEach(() => {
+  localStorage.clear();
   jest.spyOn(console, "error").mockImplementation(() => {});
   api.getFoods.mockResolvedValue([...PRODUCTS, FOOD].map((food, i) => (food === FOOD ? FOOD : { ...food, id: i + 100 })));
   api.getFood.mockResolvedValue(FOOD);
@@ -82,10 +84,12 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
 });
 
-test("сагсны тоо 0-ээс доош орохгүй", () => {
+test("сагсны тоо 0-ээс доош орохгүй", async () => {
+  api.getFoods.mockResolvedValue(PRODUCTS);
   open("/");
   click("button", `Захиалах, ${PRODUCTS[0].productName}`);
   click("link", "Сагс, 1 хоол");
+  await screen.findByText("Нийт төлбөр: 10");
   click("button", `${PRODUCTS[0].productName}: нэгийг хасах`);
   expect(screen.getByText("Захиалга хоосон байна")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
@@ -177,4 +181,71 @@ test("нэвтэрсний дараа очих гэж байсан хуудас 
   expect(await screen.findByRole("heading", { level: 1, name: "Хоолны жагсаалт" })).toBeInTheDocument();
   click("button", "Гарах");
   expect(await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" })).toBeInTheDocument();
+});
+
+const savedCart = () => JSON.parse(localStorage.getItem(CART_KEY));
+const reload = (path) => { cleanup(); return open(path); };
+
+test("сагс хуудас дахин ачаалсны дараа хэвээр, баталгаажуулахад хоосорно", async () => {
+  open("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалах, Хуушуур" }));
+  click("button", "Захиалах (1), Хуушуур");
+  expect(savedCart()).toEqual({ 7: 2 }); // үнэ, нэр хадгалагдахгүй
+
+  reload("/cart"); // серверээс нэмсэн хоол жишээ цэсэнд байхгүй ч сагсанд үлдэнэ
+  expect(await screen.findByText("Нийт төлбөр: 24")).toBeInTheDocument();
+
+  reload("/card");
+  await screen.findByRole("heading", { level: 1, name: "Кредит карт" });
+  type(/Картын дугаар/, "4242".repeat(4));
+  type(/Картын нэр/, "TEST");
+  type(/Дуусах хугацаа/, "1299");
+  type(/CVC/, "123");
+  click("button", "Зөвшөөрөх");
+  await screen.findByRole("heading", { name: "Захиалга баталгаажлаа" });
+  expect(savedCart()).toEqual({});
+  reload("/cart");
+  expect(await screen.findByText("Захиалга хоосон байна")).toBeInTheDocument();
+});
+
+test("хадгалсан хоолны үнэ өөрчлөгдвөл шинэ үнээр, устсан бол мэдэгдээд хасна", async () => {
+  localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2, 55: 3 }));
+  api.getFoods.mockResolvedValue([{ ...FOOD, price: 20 }]);
+  open("/cart");
+  expect(await screen.findByText("Нийт төлбөр: 40")).toBeInTheDocument();
+  expect(screen.getByText("Цэснээс хасагдсан хоолыг таны сагснаас авлаа.")).toBeInTheDocument();
+  await waitFor(() => expect(savedCart()).toEqual({ 7: 2 }));
+  click("button", "Хаах");
+  expect(screen.queryByText("Цэснээс хасагдсан хоолыг таны сагснаас авлаа.")).not.toBeInTheDocument();
+});
+
+test("сервер унтраатай үед хадгалсан сагснаас юу ч хасахгүй", async () => {
+  localStorage.setItem(CART_KEY, JSON.stringify({ 1: 1, 55: 3 }));
+  api.getFoods.mockRejectedValue(new Error("offline"));
+  open("/cart");
+  expect(await screen.findByText("Нийт төлбөр: 10")).toBeInTheDocument();
+  expect(savedCart()).toEqual({ 1: 1, 55: 3 });
+});
+
+test("уншигдахгүй, буруу хадгалсан сагс сайтыг унагахгүй", async () => {
+  for (const text of ["{", "null", "[1,2]", "5", null]) expect(parseCart(text)).toEqual({});
+  expect(parseCart('{"1":2,"2":-4,"3":"x","4":1000,"5":1.9,"__proto__":3,"a":1}')).toEqual({ 1: 2, 4: 99, 5: 1 });
+  localStorage.setItem(CART_KEY, "{эвдэрсэн");
+  open("/cart");
+  expect(await screen.findByText("Захиалга хоосон байна")).toBeInTheDocument();
+});
+
+test("хөтөч хадгалахыг хориглосон ч сагс ажиллана", async () => {
+  jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+  jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  open("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалах, Хуушуур" }));
+  expect(screen.getByRole("link", { name: "Сагс, 1 хоол" })).toBeInTheDocument();
+});
+
+test("өөр цонхонд өөрчилсөн сагс энд шинэчлэгдэнэ", async () => {
+  open("/cart");
+  await screen.findByText("Захиалга хоосон байна");
+  fireEvent(window, new StorageEvent("storage", { key: CART_KEY, newValue: '{"7":3}' }));
+  expect(await screen.findByText("Нийт төлбөр: 36")).toBeInTheDocument();
 });
