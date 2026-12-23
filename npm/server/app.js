@@ -53,7 +53,7 @@ const STATUSES = ["new", "done", "cancelled"];
 
 function parseOrder(body) {
     const { key, name, phone, note = '', payment, items, total } = body ?? {};
-    if (typeof key !== 'string' || !/^[\w-]{16,64}$/.test(key)) throw httpError(400, "Хүсэлт буруу байна");
+    if (typeof key !== 'string' || !/^[\w-]{32,64}$/.test(key)) throw httpError(400, "Хүсэлт буруу байна");
     if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
     if (typeof phone !== 'string' || !/^\+?[\d\s-]{8,20}$/.test(phone.trim())) throw httpError(400, "Утасны дугаараа зөв оруулна уу");
     if (typeof note !== 'string' || note.length > 500) throw httpError(400, "Тэмдэглэл 500 тэмдэгтээс хэтрэхгүй");
@@ -261,6 +261,13 @@ app.post('/orders', smallJson, route(async (req, res) => {
     orderByIp.add(req.ip);
     res.status(201);
     return saved;
+}));
+
+// Түлхүүрийг зөвхөн захиалга илгээсэн хөтөч мэднэ
+app.get('/orders/track/:key', route(async (req) => {
+    const order = db.trackOrder(req.params.key);
+    if (!order) throw httpError(404, "Захиалга олдсонгүй");
+    return order;
 }));
 
 app.get('/orders', requireAdmin, route(async () => db.orders()));

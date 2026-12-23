@@ -47,7 +47,7 @@ export default function AdminLayout() {
             {TABS.map(({ to, label }) => (
               <Tab
                 key={to} component={RouterLink} to={to} value={to} role={undefined} aria-selected={undefined}
-                aria-current={current === to ? "page" : undefined} sx={{ minHeight: 52, textTransform: "none", px: { xs: 1.5, sm: 2.5 } }}
+                aria-current={current === to ? "page" : undefined} sx={{ minHeight: 52, textTransform: "none", px: { xs: 1.5, sm: 2.5 }, ...(to === "/orders" && waiting > 0 && { "&&": { pr: 4 } }) }}
                 aria-label={to === "/orders" && waiting > 0 ? `${label}, ${waiting} шинэ` : undefined}
                 label={to === "/orders" ? <Badge badgeContent={waiting} color="primary" sx={{ "& .MuiBadge-badge": { right: -8 } }}>{label}</Badge> : label}
               />

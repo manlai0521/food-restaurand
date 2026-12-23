@@ -1,5 +1,6 @@
 import React, { useId, useState } from "react";
-import { Box, Button, Paper, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
+import { Box, Button, Link, Paper, Typography } from "@mui/material";
 import { money } from "../../format";
 import FoodImage from "../../ui/FoodImage";
 import { IngredientArt, parseIngredients } from "../../ui/ingredients";
@@ -30,7 +31,7 @@ export default function FeaturedDish({ dish }) {
       <Box
         sx={{
           position: "relative", overflow: "hidden", borderRadius: "28px", bgcolor: "background.paper",
-          height: { xs: 380, md: "min(60vh, 540px)" }, minHeight: 360,
+          height: { xs: 320, md: "min(60vh, 540px)" }, minHeight: { md: 360 },
         }}
       >
         <FoodImage
@@ -89,7 +90,9 @@ export default function FeaturedDish({ dish }) {
         }}
       >
         <Box>
-          <Typography variant="h3" component="h2">{dish.productName}</Typography>
+          <Typography variant="h3" component="h2">
+            <Link component={RouterLink} to={`/food/${dish.id}`} color="inherit" underline="hover">{dish.productName}</Link>
+          </Typography>
           <Typography color="text.secondary">{money(dish.price)}</Typography>
         </Box>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>

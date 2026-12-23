@@ -1,5 +1,6 @@
 import React, { useContext } from "react";
-import { Alert, Box, Button, Stack } from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
+import DownloadIcon from "@mui/icons-material/Download";
 import { ShopContext } from "../context/shop-context";
 import { money } from "../format";
 import usePlaceOrder from "../hooks/usePlaceOrder";
@@ -24,6 +25,12 @@ function Qpay() {
             <Box sx={{ bgcolor: "common.white", p: 3, borderRadius: 5, width: "100%", maxWidth: 328 }}>
               <Box component="img" src={qrCode} alt="Qpay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />
             </Box>
+            <Button component="a" href={qrCode} download="qpay.png" variant="outlined" color="secondary" startIcon={<DownloadIcon />}>
+              QR зургийг хадгалах
+            </Button>
+            <Typography color="text.secondary">
+              Утсаараа захиалж байгаа бол зургийг хадгалаад банкны аппаасаа сонгож уншуулна.
+            </Typography>
             {failure && <Alert severity="error">{failure}</Alert>}
             <Button variant="contained" size="large" onClick={send} disabled={saving}>
               {saving ? "Илгээж байна…" : "Захиалга илгээх"}
