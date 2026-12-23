@@ -68,7 +68,7 @@ export const CartView = ({ children }) => {
     <Page title="Таны захиалга">
       {someRemoved && (
         <Alert severity="info" onClose={dismissRemoved} closeText="Хаах" sx={{ mb: 3 }}>
-          Цэснээс хасагдсан хоолыг таны сагснаас авлаа.
+          Цэснээс хасагдсан эсвэл дууссан хоолыг таны сагснаас авлаа.
         </Alert>
       )}
       {items.length === 0 ? <EmptyCart /> : (

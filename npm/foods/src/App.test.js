@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
 import * as api from "./api";
@@ -14,6 +14,7 @@ jest.mock("./api", () => ({
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
   deleteFood: jest.fn(), signup: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
   createOrder: jest.fn(), getOrders: jest.fn(), setOrderStatus: jest.fn(), getStats: jest.fn(),
+  getWaiting: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
 }));
 
 const FOOD = { id: 7, productName: "Хуушуур", price: 12, description: "Үхрийн мах", productType: "2-р хоол", productImage: "" };
@@ -25,7 +26,8 @@ const ORDER = {
   id: 4, createdAt: new Date(2026, 11, 23, 9, 5).getTime(), customerName: "Бат", phone: "9911 2233", note: "2-р ширээ",
   payment: "qpay", total: 12034, status: "new", items: [{ name: "Хуушуур", price: 12, count: 2 }, { name: "Бууз", price: 12010, count: 1 }],
 };
-const NO_STATS = { all: { orders: 0, revenue: 0 }, today: { orders: 0, revenue: 0 }, top: [] };
+const DAYS = [17, 18, 19, 20, 21, 22, 23].map((date) => ({ start: new Date(2026, 11, date).getTime(), orders: 0, revenue: 0 }));
+const NO_STATS = { all: { orders: 0, revenue: 0 }, today: DAYS[6], days: DAYS, top: [] };
 
 const open = (path) => {
   window.history.pushState({}, "", path);
@@ -45,7 +47,8 @@ beforeEach(() => {
   api.createOrder.mockResolvedValue({ id: 31, total: 70 });
   api.getOrders.mockResolvedValue([ORDER]);
   api.getStats.mockResolvedValue(NO_STATS);
-  [api.createFood, api.updateFood, api.deleteFood, api.setOrderStatus].forEach((fn) => fn.mockResolvedValue({}));
+  api.getWaiting.mockResolvedValue({ count: 1, latest: 4 });
+  [api.setFoodAvailable, api.createFood, api.updateFood, api.deleteFood, api.setOrderStatus].forEach((fn) => fn.mockResolvedValue({}));
 });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 
@@ -53,9 +56,9 @@ test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
   ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/bruh", "Хуудас олдсонгүй"],
   ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "Qpay"],
-  ["/feedback", "Санал хүсэлт"], ["/login", "Админ цэс"], ["/home", "Админ хуудас"], ["/signup", "Шинэ хаяг үүсгэх"],
-  ["/admin", "Админ хуудас"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
-  ["/adminb", "Админ цэс"], ["/new", "Үндсэн цэс"], ["/form", "Хоолны жагсаалт"], ["/create", "Хоол нэмэх"],
+  ["/feedback", "Санал хүсэлт"], ["/login", "Админ тойм"], ["/home", "Админ тойм"], ["/signup", "Шинэ хаяг үүсгэх"],
+  ["/admin", "Админ тойм"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
+  ["/adminb", "Админ тойм"], ["/new", "Админ тойм"], ["/form", "Хоолны жагсаалт"], ["/create", "Хоол нэмэх"],
   ["/read/7", "Хуушуур"], ["/edit/7", "Хоол засах"], ["/piechart", "Анализ"],
 ])("%s хуудас нээгдэнэ", async (path, heading) => {
   open(path);
@@ -252,10 +255,10 @@ test("хадгалсан хоолны үнэ өөрчлөгдвөл шинэ ү�
   api.getFoods.mockResolvedValue([{ ...FOOD, price: 20 }]);
   open("/cart");
   expect(await screen.findByText("Нийт төлбөр: 40₮")).toBeInTheDocument();
-  expect(screen.getByText("Цэснээс хасагдсан хоолыг таны сагснаас авлаа.")).toBeInTheDocument();
+  expect(screen.getByText("Цэснээс хасагдсан эсвэл дууссан хоолыг таны сагснаас авлаа.")).toBeInTheDocument();
   await waitFor(() => expect(savedCart()).toEqual({ 7: 2 }));
   click("button", "Хаах");
-  expect(screen.queryByText("Цэснээс хасагдсан хоолыг таны сагснаас авлаа.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Цэснээс хасагдсан эсвэл дууссан хоолыг таны сагснаас авлаа.")).not.toBeInTheDocument();
 });
 
 test("сервер унтраатай үед хадгалсан сагснаас юу ч хасахгүй", async () => {
@@ -336,11 +339,14 @@ test("админ ирсэн захиалгыг хараад дуусгана", a
 
 test("анализ хуудсанд дүн, их захиалсан хоол гарна", async () => {
   api.getStats.mockResolvedValue({
-    all: { orders: 3, revenue: 52000 }, today: { orders: 1, revenue: 12000 }, top: [{ name: "Бууз", count: 6, revenue: 9000 }],
+    ...NO_STATS, all: { orders: 3, revenue: 52000 }, days: DAYS.map((day, i) => (i === 5 ? { ...day, orders: 2, revenue: 40000 } : day)), top: [{ name: "Бууз", count: 6, revenue: 9000 }],
   });
   open("/piechart");
   expect(await screen.findByText("52,000₮")).toBeInTheDocument();
   expect(screen.getByText("6 ширхэг, 9,000₮")).toBeInTheDocument();
+  const week = within(screen.getByRole("list", { name: "Сүүлийн 7 хоногийн дүн" })).getAllByRole("listitem").map((day) => day.textContent);
+  expect(week[5]).toBe("Мяг 12/2240,000₮ (2)");
+  expect(week[6]).toBe("Өнөөдөр0₮ (0)");
 });
 
 const pick = (file) => fireEvent.change(screen.getByLabelText("Хоолны зураг"), { target: { files: [file] } });
@@ -370,4 +376,79 @@ test("том зургийг 1600 цэг болгож багасгана", async 
   } finally {
     delete global.createImageBitmap;
   }
+});
+
+test("дууссан хоолыг зочин захиалж чадахгүй, сагснаас хасагдана", async () => {
+  localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
+  api.getFoods.mockResolvedValue([{ ...FOOD, available: 0 }, { ...FOOD, id: 8, productName: "Бууз", available: 1 }]);
+  open("/");
+  expect(await screen.findByRole("button", { name: "Дууссан, Хуушуур" })).toBeDisabled();
+  expect(screen.getByRole("heading", { level: 2, name: "Бууз" })).toBeInTheDocument(); // онцлох хоол нь байгаа хоол
+  expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
+});
+
+test("админ хоолыг хайж, дууссан гэж тэмдэглэнэ", async () => {
+  open("/form");
+  fireEvent.change(await screen.findByLabelText("Хоол хайх"), { target: { value: "хууш" } });
+  expect(screen.queryByText("Цуйван")).not.toBeInTheDocument();
+  api.getFoods.mockResolvedValue([{ ...FOOD, available: 0 }]);
+  const toggle = screen.getByLabelText("Захиалж болно: Хуушуур");
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(await screen.findByText("«Хуушуур» дууссан гэж харагдана")).toBeInTheDocument();
+  expect(api.setFoodAvailable).toHaveBeenCalledWith(7, false);
+  await waitFor(() => expect(screen.getByLabelText("Захиалж болно: Хуушуур")).not.toBeChecked());
+  type("Хоол хайх", "пицца");
+  expect(screen.getByText("Хайлтад тохирох хоол алга.")).toBeInTheDocument();
+});
+
+test("хоол хадгалсны дараа мэдэгдэл гарна", async () => {
+  open("/edit/7");
+  await screen.findByLabelText(/Хоолны нэр/);
+  click("button", "Хадгалах");
+  expect(await screen.findByText("«Хуушуур» хадгалагдлаа")).toBeInTheDocument();
+});
+
+test("тойм хуудсанд хүлээгдэж байгаа захиалга, цэсэнд тоо нь гарна", async () => {
+  open("/adminb");
+  expect(await screen.findByText("№4, Бат")).toBeInTheDocument();
+  expect(screen.getByText("2 × Хуушуур, 1 × Бууз")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Захиалгууд, 1 шинэ" })).toHaveAttribute("href", "/orders");
+  expect(within(screen.getByRole("navigation", { name: "Админ цэс" })).getAllByRole("link")).toHaveLength(4);
+  expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Тойм" })).toHaveAttribute("aria-current", "page");
+});
+
+test("өөр админ хуудсан дээр байхад шинэ захиалгыг мэдэгдэнэ", async () => {
+  jest.useFakeTimers();
+  try {
+    open("/form");
+    await screen.findByRole("link", { name: "Захиалгууд, 1 шинэ" });
+    expect(screen.queryByText("Шинэ захиалга ирлээ")).not.toBeInTheDocument();
+    api.getWaiting.mockResolvedValue({ count: 2, latest: 5 });
+    act(() => { jest.advanceTimersByTime(15000); });
+    expect(await screen.findByText("Шинэ захиалга ирлээ")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Захиалгууд, 2 шинэ" })).toBeInTheDocument();
+  } finally {
+    cleanup();
+    jest.useRealTimers();
+  }
+});
+
+test("захиалгыг утас, нэр, хоолоор хайна", async () => {
+  open("/orders");
+  await screen.findByRole("heading", { name: "№4" });
+  for (const text of ["99112233", "бат", "бууз", "4", "№4"]) {
+    type("Захиалга хайх", text);
+    expect(screen.getByRole("heading", { name: "№4" })).toBeInTheDocument();
+  }
+  type("Захиалга хайх", "88");
+  expect(screen.getByText("Хайлтад тохирох захиалга алга.")).toBeInTheDocument();
+});
+
+test("нэвтрэлтийн хугацаа дуусвал тайлбартай нэвтрэх хуудас руу илгээнэ", async () => {
+  open("/form");
+  await screen.findByRole("heading", { level: 1, name: "Хоолны жагсаалт" });
+  act(() => { api.onSignedOut.mock.calls[0][0](); });
+  expect(await screen.findByText("Нэвтрэлтийн хугацаа дууссан байна. Дахин нэвтэрнэ үү.")).toBeInTheDocument();
 });

@@ -95,6 +95,7 @@ function Shop() {
   const menuRef = useRef(null);
   const { menu, loadMenu } = useContext(ShopContext);
   const types = [ALL, ...new Set(menu.map((product) => product.productType))];
+  const inStock = menu.filter((product) => !product.soldOut);
   // Сонгосон төрлийн хоол бүгд хасагдсан бол бүх цэсийг харуулна.
   const shownType = types.includes(type) ? type : ALL;
   const visible = shownType === ALL ? menu : menu.filter((product) => product.productType === shownType);
@@ -108,7 +109,7 @@ function Shop() {
 
   return (
     <Container component="main" maxWidth="lg" sx={{ pb: { xs: 6, md: 10 } }}>
-      <Hero featured={menu.find((product) => product.id === FEATURED_ID) || menu[0]} onShowMenu={showMenu} />
+      <Hero featured={inStock.find((product) => product.id === FEATURED_ID) || inStock[0]} onShowMenu={showMenu} />
 
       <Box component="section" ref={menuRef} aria-labelledby="menu-title" sx={{ pt: { xs: 3, md: 5 }, scrollMarginTop: 72 }}>
         <Typography id="menu-title" variant="h2" sx={{ mb: 2 }}>Хоолны цэс</Typography>

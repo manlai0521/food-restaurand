@@ -33,7 +33,7 @@ export function PasswordField(props) {
 }
 
 export const Login = () => {
-  const { user, login } = useAuth();
+  const { user, login, expired } = useAuth();
   const { state } = useLocation();
   const [values, setValues] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
@@ -80,6 +80,7 @@ export const Login = () => {
           error={Boolean(errors.password)} helperText={errors.password}
         />
         {state?.registered && !failure && <Alert severity="success">Хаяг үүслээ. Одоо нэвтэрнэ үү.</Alert>}
+        {expired && !failure && <Alert severity="info">Нэвтрэлтийн хугацаа дууссан байна. Дахин нэвтэрнэ үү.</Alert>}
         {failure && <Alert severity="error">{failure}</Alert>}
         <Button type="submit" variant="contained" size="large" disabled={saving}>
           {saving ? "Нэвтэрч байна…" : "Нэвтрэх"}

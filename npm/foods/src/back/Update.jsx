@@ -19,7 +19,7 @@ export default function Update() {
 
   const handleSubmit = async (values) => {
     await updateFood(id, values);
-    navigate("/form");
+    navigate("/form", { state: { message: `«${values.name}» хадгалагдлаа` } });
   };
 
   return (

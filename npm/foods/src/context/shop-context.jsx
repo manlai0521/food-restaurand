@@ -21,8 +21,8 @@ export const ShopContextProvider = ({ children }) => {
   const loadMenu = useCallback(async () => {
     try {
       const foods = await getFoods();
-      // Цэснээс устсан хоолыг сагснаас хасна. Сервер хариулаагүй үед юу ч хасахгүй.
-      const ids = new Set(foods.map((food) => String(food.id)));
+      // Цэснээс устсан, эсвэл дууссан хоолыг сагснаас хасна. Сервер хариулаагүй үед юу ч хасахгүй.
+      const ids = new Set(foods.filter((food) => food.available !== 0).map((food) => String(food.id)));
       const gone = Object.keys(latestCart.current).filter((id) => latestCart.current[id] > 0 && !ids.has(id));
       if (gone.length > 0) {
         setSomeRemoved(true);
@@ -31,6 +31,7 @@ export const ShopContextProvider = ({ children }) => {
       setMenu(foods.map((food) => ({
         ...food,
         price: Number(food.price),
+        soldOut: food.available === 0,
         productImage: foodImageUrl(food.productImage),
       })));
     } catch (err) {
