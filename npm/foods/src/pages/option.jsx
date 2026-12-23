@@ -1,7 +1,7 @@
 import React, { useContext, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link as RouterLink, Navigate, useNavigate } from "react-router-dom";
 import {
-  Box, Button, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
+  Box, Button, Card, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
 } from "@mui/material";
 import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
@@ -30,7 +30,7 @@ export function NeedsContact({ children }) {
 }
 
 export const Option = () => {
-  const { getTotalCartAmount, getTotalCartCount, contact, setContact } = useContext(ShopContext);
+  const { getTotalCartAmount, getTotalCartCount, cartProducts, cartItems, contact, setContact } = useContext(ShopContext);
   const { user } = useAuth();
   const navigate = useNavigate();
   const [values, setValues] = useState(contact || { name: user?.name || "", phone: "", note: "" });
@@ -59,11 +59,24 @@ export const Option = () => {
   return (
     <Page
       title="Захиалга баталгаажуулах"
-      intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`}
       maxWidth="sm"
     >
       {empty ? <EmptyCart /> : (
         <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
+          <Card sx={{ p: 2.5 }}>
+            <Box component="ul" aria-label="Захиалж байгаа хоол" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 0.75 }}>
+              {cartProducts.map(({ id, productName, price }) => (
+                <Stack key={id} component="li" direction="row" spacing={2} sx={{ justifyContent: "space-between", overflowWrap: "anywhere" }}>
+                  <span>{cartItems[id]} × {productName}</span>
+                  <Box component="span" sx={{ whiteSpace: "nowrap" }}>{money(cartItems[id] * price)}</Box>
+                </Stack>
+              ))}
+            </Box>
+            <Stack direction="row" sx={{ mt: 1.5, pt: 1.5, borderTop: 1, borderColor: "divider", justifyContent: "space-between", alignItems: "center" }}>
+              <Typography sx={{ fontWeight: 600 }}>Нийт төлбөр: {money(getTotalCartAmount())}</Typography>
+              <Button component={RouterLink} to="/cart" color="secondary" size="small">Өөрчлөх</Button>
+            </Stack>
+          </Card>
           <TextField
             label="Нэр" name="name" autoComplete="name" value={values.name} onChange={handleInput}
             error={Boolean(errors.name)} helperText={errors.name} slotProps={{ htmlInput: { maxLength: 100 } }}

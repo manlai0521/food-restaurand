@@ -2,12 +2,12 @@ import React, { useEffect } from "react";
 import { Box, Container, Stack, Typography } from "@mui/material";
 
 // Бүх дэд хуудасны нийтлэг хүрээ: гарчиг, тайлбар, баруун талын үйлдэл.
-export default function Page({ title, intro, action, maxWidth = "lg", children }) {
+export default function Page({ title, tabTitle = title, intro, action, maxWidth = "lg", children }) {
   // Хөтчийн табны нэр
   useEffect(() => {
-    document.title = title ? `${title} | Хоол` : "Хоол";
+    document.title = tabTitle ? `${tabTitle} | Хоол` : "Хоол";
     return () => { document.title = "Хоол"; };
-  }, [title]);
+  }, [tabTitle]);
 
   return (
     <Container component="main" maxWidth={maxWidth} sx={{ py: { xs: 4, md: 7 } }}>

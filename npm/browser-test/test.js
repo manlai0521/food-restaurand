@@ -34,6 +34,24 @@ const site = createServer((req, res) => {
 const browser = await chromium.launch({ channel: 'chrome' });
 const problems = [];
 
+// Хуудсан дотор ажиллана: тасарсан бичиг, ирмэгээс гарсан элемент, эвдэрсэн зураг, хуруугаар дарахад жижиг товч.
+function findLayoutProblems(isPhone) {
+    const found = [];
+    const width = document.documentElement.clientWidth;
+    const visible = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width > 1;
+    const label = (el) => (el.getAttribute('aria-label') || el.textContent || el.alt || el.tagName).trim().slice(0, 40);
+    const scrolls = (el) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    for (const el of document.querySelectorAll('h1, h2, h3, p, a, button, input, img')) {
+        if (!visible(el)) continue;
+        const box = el.getBoundingClientRect();
+        if ((box.left < -1 || box.right > width + 1) && !scrolls(el)) found.push(`«${label(el)}» дэлгэцээс гарсан`);
+        if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !['INPUT', 'IMG'].includes(el.tagName) && getComputedStyle(el).display !== 'inline') found.push(`«${label(el)}» бичиг багтаагүй`);
+        if (el.tagName === 'IMG' && el.complete && el.naturalWidth === 0) found.push(`«${label(el)}» зураг эвдэрсэн`);
+        if (isPhone && el.tagName === 'BUTTON' && box.height < 30) found.push(`«${label(el)}» товч ${Math.round(box.height)}px өндөр`);
+    }
+    return found;
+}
+
 async function visit(name, options, steps) {
     const context = await browser.newContext({ locale: 'mn-MN', timezoneId: 'Asia/Ulaanbaatar', reducedMotion: 'reduce', ...options });
     const page = await context.newPage();
@@ -45,13 +63,14 @@ async function visit(name, options, steps) {
         await page.waitForTimeout(300);
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (extra > 0) problems.push(`${name} ${label}: хуудас ${extra}px хажуу тийш гарсан`);
-        await page.screenshot({ path: path.join(shots, `${name}-${label}.png`), fullPage: full });
+        for (const found of await page.evaluate(findLayoutProblems, Boolean(options.isMobile))) problems.push(`${name} ${label}: ${found}`);
+        await page.screenshot({ path: path.join(shots, `${name}-${label}.jpg`), type: 'jpeg', quality: 80, fullPage: full });
     };
     try {
-        await steps(page, shot);
+        await steps(page, shot, name);
     } catch (err) {
         problems.push(`${name}: ${err.message}`);
-        await page.screenshot({ path: path.join(shots, `${name}-FAILED.png`) });
+        await page.screenshot({ path: path.join(shots, `${name}-FAILED.jpg`) });
     }
     await context.close();
 }
@@ -60,13 +79,23 @@ async function visitor(page, shot) {
     await page.goto(SITE);
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).waitFor();
     await shot('1-home');
+    const firstDish = await page.getByRole('article').first().boundingBox();
+    console.log(`эхний хоолны карт дээрээсээ ${Math.round(firstDish.y)}px, цонх ${page.viewportSize().height}px`);
     // Доошоо гүйлгэж, хожуу ачаалагддаг зургуудыг дуудна
     const cards = page.getByRole('article');
     for (let i = 0; i < await cards.count(); i += 2) await cards.nth(i).scrollIntoViewIfNeeded();
     await page.evaluate(() => { document.documentElement.scrollTop = 0; });
     await shot('2-menu', { full: true });
+    // Хайгаад хоолны хуудсанд нь орж нэмнэ
+    await page.getByLabel('Хоол хайх').fill('цуйв');
+    assert.equal(await cards.count(), 1);
+    await shot('2b-search');
+    await cards.first().click({ position: { x: 40, y: 40 } }); // картын зураг дээр дарна
+    await page.getByRole('heading', { level: 1, name: 'Цуйван' }).waitFor();
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).click();
     await page.getByRole('button', { name: 'Цуйван: нэгийг нэмэх' }).click();
+    await shot('2c-dish', { full: true });
+    await page.getByRole('link', { name: 'Хоолны цэс', exact: true }).last().click();
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Americano', exact: true }).click();
     await shot('3-added');
     await page.getByRole('link', { name: 'Сагс, 3 хоол' }).click();
@@ -78,13 +107,19 @@ async function visitor(page, shot) {
     await page.getByLabel('Тэмдэглэл').fill('3-р ширээ');
     await shot('5-form', { full: true });
     await page.getByRole('button', { name: 'Үргэлжлүүлэх' }).click();
+    await page.reload(); // банкны апп руу шилжээд буцаж ирсэн мэт
+    await page.getByRole('button', { name: 'Захиалга илгээх' }).waitFor();
     await shot('6-qpay', { full: true });
     await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
     await page.getByRole('heading', { name: 'Захиалга илгээгдлээ' }).waitFor();
     await shot('7-sent');
+    await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
+    await page.getByText('Бэлтгэж байна').waitFor();
+    await shot('8-status');
 }
 
-async function admin(page, shot) {
+async function admin(page, shot, name) {
+    const dish = `Туршилтын бууз ${name}`;
     await page.goto(`${SITE}/adminb`);
     await page.getByLabel('Имэйл').fill('owner@example.com');
     await page.getByLabel('Нууц үг', { exact: true }).fill(password);
@@ -102,7 +137,7 @@ async function admin(page, shot) {
 
     // Утасны том зураг: 5 МБ-аас том JPEG-ийг хөтөч багасгаж илгээх ёстой
     await page.goto(`${SITE}/create`);
-    await page.getByLabel(/Хоолны нэр/).fill('Туршилтын бууз');
+    await page.getByLabel(/Хоолны нэр/).fill(dish);
     await page.getByLabel(/Үнэ/).fill('12000');
     const big = Buffer.from(await page.evaluate(async () => {
         const canvas = Object.assign(document.createElement('canvas'), { width: 4000, height: 3000 });
@@ -119,9 +154,9 @@ async function admin(page, shot) {
     await page.getByRole('button', { name: 'Зураг солих' }).waitFor();
     await shot('4-new-dish', { full: true });
     await page.locator('form').getByRole('button', { name: 'Хоол нэмэх' }).click();
-    await page.getByText('«Туршилтын бууз» нэмэгдлээ').waitFor();
+    await page.getByText(`«${dish}» нэмэгдлээ`).waitFor();
     await shot('5-dishes');
-    const saved = page.getByRole('img', { name: 'Туршилтын бууз' });
+    const saved = page.getByRole('img', { name: dish });
     await saved.scrollIntoViewIfNeeded();
     await page.waitForFunction((img) => img.complete && img.naturalWidth > 0, await saved.elementHandle());
     assert.equal(await saved.evaluate((img) => img.naturalWidth), 1600);

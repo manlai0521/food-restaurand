@@ -1,0 +1,68 @@
+import React, { useCallback, useContext, useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { Alert, Box, Button, Card, Chip, Skeleton, Stack, Typography } from "@mui/material";
+import { trackOrder } from "../api";
+import { ShopContext } from "../context/shop-context";
+import { dateTime, money } from "../format";
+import Page from "../ui/Page";
+
+const REFRESH_MS = 15000;
+const STATUS = {
+  new: { label: "Бэлтгэж байна", color: "primary" },
+  done: { label: "Бэлэн болсон", color: "secondary" },
+  cancelled: { label: "Цуцлагдсан", color: "default" },
+};
+
+export default function MyOrders() {
+  const { myOrders } = useContext(ShopContext);
+  const [orders, setOrders] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    const results = await Promise.allSettled(myOrders.map(({ key }) => trackOrder(key)));
+    // 404: захиалга серверт байхгүй болсон. Бусад алдаанд хуучин төлөвийг хэвээр үлдээнэ.
+    const broken = results.some(({ status, reason }) => status === "rejected" && reason?.response?.status !== 404);
+    setFailed(broken);
+    if (!broken) setOrders(results.filter(({ status }) => status === "fulfilled").map(({ value }) => value));
+  }, [myOrders]);
+
+  const settled = orders && !failed && orders.every((order) => order.status !== "new");
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (settled) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load, settled]);
+
+  return (
+    <Page title="Миний захиалга" intro="Энэ хөтчөөс илгээсэн захиалгууд. Төлөв нь өөрөө шинэчлэгдэнэ." maxWidth="sm">
+      {failed && (
+        <Alert severity="error" sx={{ mb: 3 }} action={<Button color="inherit" onClick={load}>Дахин оролдох</Button>}>
+          Төлөвийг шинэчилж чадсангүй. Холболтоо шалгана уу.
+        </Alert>
+      )}
+      {!orders && !failed && <Skeleton role="status" aria-label="Ачаалж байна" variant="rounded" height={160} />}
+      {orders?.length === 0 && (
+        <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
+          <Typography>Одоогоор захиалга алга.</Typography>
+          <Button component={RouterLink} to="/" variant="contained">Хоолны цэс үзэх</Button>
+        </Stack>
+      )}
+      <Box component="ul" aria-label="Миний захиалга" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 2 }}>
+        {(orders || []).map((order) => (
+          <Card key={order.id} component="li" sx={{ p: 2.5, overflowWrap: "anywhere" }}>
+            <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+              <Typography variant="h3" component="h2">№{order.id}</Typography>
+              <Chip label={STATUS[order.status].label} color={STATUS[order.status].color} />
+              <Typography variant="body2" color="text.secondary" sx={{ ml: "auto" }}>{dateTime(order.createdAt)}</Typography>
+            </Stack>
+            <Typography color="text.secondary" sx={{ mt: 1.5 }}>
+              {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
+            </Typography>
+            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}</Typography>
+          </Card>
+        ))}
+      </Box>
+    </Page>
+  );
+}

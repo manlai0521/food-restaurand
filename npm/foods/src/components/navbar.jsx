@@ -16,11 +16,15 @@ const LINKS = [
 
 export const Navbar = () => {
   const [open, setOpen] = useState(false);
-  const { getTotalCartCount } = useContext(ShopContext);
+  const { getTotalCartCount, myOrders } = useContext(ShopContext);
   const count = getTotalCartCount();
   const { user, logout } = useAuth();
   const close = () => setOpen(false);
-  const links = user?.role === "admin" ? [...LINKS, { to: "/adminb", label: "Админ" }] : LINKS;
+  const links = [
+    ...LINKS,
+    ...(myOrders.length > 0 ? [{ to: "/my-orders", label: "Миний захиалга" }] : []),
+    ...(user?.role === "admin" ? [{ to: "/adminb", label: "Админ" }] : []),
+  ];
   const handleLogout = async () => {
     close();
     try {

@@ -96,6 +96,7 @@ export function openDatabase(file) {
                                  WHERE sessions.tokenHash = ? AND sessions.expiresAt > ?`),
         dropSession: db.prepare('DELETE FROM sessions WHERE tokenHash = ?'),
         orderByKey: db.prepare('SELECT id, total FROM orders WHERE requestKey = ?'),
+        trackOrder: db.prepare('SELECT id, createdAt, total, status FROM orders WHERE requestKey = ?'),
         addOrder: db.prepare(`INSERT INTO orders (requestKey, createdAt, customerName, phone, note, payment, total)
                               VALUES (:key, :createdAt, :name, :phone, :note, :payment, :total)`),
         addOrderItem: db.prepare('INSERT INTO order_items (orderId, name, price, count) VALUES (?, ?, ?, ?)'),
@@ -160,6 +161,11 @@ export function openDatabase(file) {
             for (const { food, count } of foods) statements.addOrderItem.run(id, food.productName, food.price, count);
             return { id, total };
         }),
+        // Захиалагч өөрийн түлхүүрээр төлөвөө харна. Нэр, утас, тэмдэглэл гарахгүй.
+        trackOrder: (key) => {
+            const order = statements.trackOrder.get(key);
+            return order && { ...order, items: statements.orderItems.all(order.id) };
+        },
         orders: () => statements.orders.all().map((order) => ({ ...order, items: statements.orderItems.all(order.id) })),
         setOrderStatus: (id, status) => ({ affectedRows: Number(statements.setOrderStatus.run(status, id).changes) }),
         waiting: () => statements.waiting.get(),

@@ -33,6 +33,7 @@ export const updateFood = (id, values) => api.put(`/update/${id}`, values);
 export const deleteFood = (id) => api.delete(`/delete/${id}`);
 // order: { key, name, phone, note, payment, items: [{ id, count }], total }. Хариу: { id, total }
 export const createOrder = async (order) => (await api.post("/orders", order)).data;
+export const trackOrder = async (key) => (await api.get(`/orders/track/${key}`)).data; // { id, createdAt, total, status, items }
 export const getOrders = async () => (await api.get("/orders")).data;
 export const setOrderStatus = (id, status) => api.put(`/orders/${id}`, { status });
 export const getStats = async () => (await api.get("/stats")).data;

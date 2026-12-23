@@ -1,8 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Container, Paper, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, Container, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ShopContext } from "../../context/shop-context";
-import { money } from "../../format";
+import { CartBar } from "./cart-bar";
 import FeaturedDish from "./featured-dish";
 import { Product } from "./product";
 
@@ -23,7 +23,6 @@ const filterSx = {
   gap: 1,
   p: 0.5,
   mx: -0.5,
-  mb: 3,
   overflowX: "auto",
   "& .MuiToggleButton-root": {
     flexShrink: 0,
@@ -71,34 +70,18 @@ function Hero({ featured, onShowMenu }) {
   );
 }
 
-// Утсан дээр сагс үргэлж гарын дор байна. Компьютерт толгой хэсгийн сагс харагдаж байдаг.
-function CartBar() {
-  const { getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
-  const count = getTotalCartCount();
-  if (count === 0) return null;
-  return (
-    <Paper
-      elevation={8}
-      sx={{
-        display: { xs: "flex", md: "none" }, position: "sticky", bottom: 12, zIndex: "appBar", mt: 3, p: 1.5, pl: 2.5,
-        borderRadius: 999, border: 1, borderColor: "divider", alignItems: "center", justifyContent: "space-between", gap: 2,
-      }}
-    >
-      <Typography sx={{ fontWeight: 600 }}>{count} хоол, {money(getTotalCartAmount())}</Typography>
-      <Button component={RouterLink} to="/cart" variant="contained">Сагс руу</Button>
-    </Paper>
-  );
-}
-
 function Shop() {
   const [type, setType] = useState(ALL);
+  const [search, setSearch] = useState("");
   const menuRef = useRef(null);
   const { menu, loadMenu } = useContext(ShopContext);
   const types = [ALL, ...new Set(menu.map((product) => product.productType))];
   const inStock = menu.filter((product) => !product.soldOut);
   // Сонгосон төрлийн хоол бүгд хасагдсан бол бүх цэсийг харуулна.
   const shownType = types.includes(type) ? type : ALL;
-  const visible = shownType === ALL ? menu : menu.filter((product) => product.productType === shownType);
+  const text = search.trim().toLowerCase();
+  const visible = menu.filter((product) => (shownType === ALL || product.productType === shownType)
+    && `${product.productName} ${product.description}`.toLowerCase().includes(text));
 
   useEffect(() => { loadMenu(); }, [loadMenu]);
 
@@ -113,16 +96,26 @@ function Shop() {
 
       <Box component="section" ref={menuRef} aria-labelledby="menu-title" sx={{ pt: { xs: 3, md: 5 }, scrollMarginTop: 72 }}>
         <Typography id="menu-title" variant="h2" sx={{ mb: 2 }}>Хоолны цэс</Typography>
+        <TextField
+          type="search" size="small" label="Хоол хайх" autoComplete="off" value={search}
+          onChange={(event) => setSearch(event.target.value)} sx={{ mb: 2, maxWidth: { sm: 360 } }}
+        />
         <ToggleButtonGroup
           exclusive value={shownType} aria-label="Хоолны төрөл" sx={filterSx}
           onChange={(event, next) => { if (next !== null) setType(next); }}
         >
           {types.map((name) => <ToggleButton key={name} value={name}>{name}</ToggleButton>)}
         </ToggleButtonGroup>
-        <Box sx={gridSx}>
+        <Box sx={{ ...gridSx, mt: 3 }}>
           {visible.map((product) => <Product key={product.id} data={product} />)}
         </Box>
         {menu.length === 0 && <Typography color="text.secondary">Цэсэнд одоогоор хоол алга.</Typography>}
+        {menu.length > 0 && visible.length === 0 && (
+          <Box role="status">
+            <Typography color="text.secondary">«{search.trim()}» гэсэн хоол олдсонгүй.</Typography>
+            <Button color="secondary" sx={{ mt: 1, ml: -2.5 }} onClick={() => { setSearch(""); setType(ALL); }}>Бүх хоолыг харах</Button>
+          </Box>
+        )}
       </Box>
       <CartBar />
     </Container>

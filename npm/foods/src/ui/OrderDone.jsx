@@ -11,7 +11,10 @@ export default function OrderDone({ order, children }) {
         <Typography variant="h3" component="p">Захиалгын дугаар: {order.id}</Typography>
         <Typography>Нийт дүн: {money(order.total)}</Typography>
         <Alert severity="info">{children}</Alert>
-        <Button component={RouterLink} to="/" variant="contained">Цэс рүү буцах</Button>
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1.5 }}>
+          <Button component={RouterLink} to="/my-orders" variant="contained">Төлөвийг харах</Button>
+          <Button component={RouterLink} to="/" variant="outlined" color="secondary">Цэс рүү буцах</Button>
+        </Stack>
       </Stack>
     </Page>
   );

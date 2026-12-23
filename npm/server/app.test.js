@@ -281,7 +281,7 @@ test('writes from an unknown website are refused even with an admin cookie', asy
 });
 
 const order = (change) => ({
-    key: randomBytes(12).toString('hex'), name: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay',
+    key: randomBytes(16).toString('hex'), name: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay',
     items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: 40, ...change
 });
 
@@ -406,4 +406,17 @@ test('a database made before sold out dishes keeps its food', async () => {
     const rows = await list();
     assert.equal(rows.length, MENU.length);
     assert.ok(rows.every(({ available }) => available === 1));
+});
+
+test('a visitor follows an order with its key and sees no personal details', async () => {
+    const body = order();
+    const { id } = await (await guest('POST', '/orders', body)).json();
+    await send('PUT', `/orders/${id}`, { status: 'done' });
+    const { createdAt, ...seen } = await (await guest('GET', `/orders/track/${body.key}`)).json();
+    assert.deepEqual(seen, {
+        id, total: 40, status: 'done',
+        items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
+    });
+    assert.equal((await guest('GET', `/orders/track/${'0'.repeat(32)}`)).status, 404);
+    assert.equal((await guest('GET', `/orders/track/${id}`)).status, 404);
 });

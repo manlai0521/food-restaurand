@@ -1,3 +1,4 @@
+import { webcrypto } from "crypto";
 import fs from "fs";
 import path from "path";
 import React from "react";
@@ -14,7 +15,7 @@ jest.mock("./api", () => ({
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
   deleteFood: jest.fn(), signup: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
   createOrder: jest.fn(), getOrders: jest.fn(), setOrderStatus: jest.fn(), getStats: jest.fn(),
-  getWaiting: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
+  getWaiting: jest.fn(), trackOrder: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
 }));
 
 const FOOD = { id: 7, productName: "Хуушуур", price: 12, description: "Үхрийн мах", productType: "2-р хоол", productImage: "" };
@@ -39,6 +40,8 @@ const click = (role, name) => fireEvent.click(screen.getByRole(role, { name }));
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  global.crypto = webcrypto;
   jest.spyOn(console, "error").mockImplementation(() => {});
   api.getFoods.mockResolvedValue([...PRODUCTS, FOOD].map((food, i) => (food === FOOD ? FOOD : { ...food, id: i + 100 })));
   api.getFood.mockResolvedValue(FOOD);
@@ -54,7 +57,7 @@ afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 
 test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
-  ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/bruh", "Хуудас олдсонгүй"],
+  ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/bruh", "Хуудас олдсонгүй"], ["/food/7", "Хуушуур"], ["/food/999", "Ийм хоол алга"], ["/my-orders", "Миний захиалга"],
   ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "Qpay"],
   ["/feedback", "Санал хүсэлт"], ["/login", "Админ тойм"], ["/home", "Админ тойм"], ["/signup", "Шинэ хаяг үүсгэх"],
   ["/admin", "Админ тойм"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
@@ -451,4 +454,53 @@ test("нэвтрэлтийн хугацаа дуусвал тайлбартай 
   await screen.findByRole("heading", { level: 1, name: "Хоолны жагсаалт" });
   act(() => { api.onSignedOut.mock.calls[0][0](); });
   expect(await screen.findByText("Нэвтрэлтийн хугацаа дууссан байна. Дахин нэвтэрнэ үү.")).toBeInTheDocument();
+});
+
+test("хоолыг хайж, олдохгүй бол буцаах боломж гарна", async () => {
+  open("/");
+  await screen.findByRole("heading", { level: 3, name: "Хуушуур" });
+  type("Хоол хайх", "ХУУШ");
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  type("Хоол хайх", "пицца");
+  expect(screen.getByText("«пицца» гэсэн хоол олдсонгүй.")).toBeInTheDocument();
+  click("button", "Бүх хоолыг харах");
+  expect(screen.getAllByRole("article").length).toBeGreaterThan(10);
+});
+
+test("хоолны хуудаснаас орцыг харж, сагсанд нэмнэ", async () => {
+  open("/");
+  fireEvent.click(await screen.findByRole("link", { name: "Хуушуур" }));
+  await screen.findByRole("heading", { level: 1, name: "Хуушуур" });
+  expect(within(screen.getByRole("list", { name: "Орц" })).getByText("Үхрийн мах")).toBeInTheDocument();
+  click("button", "Сагсанд нэмэх, Хуушуур");
+  expect(screen.getByRole("link", { name: "Сагс, 1 хоол" })).toBeInTheDocument();
+  expect(document.title).toBe("Хуушуур | Хоол");
+});
+
+test("захиалсны дараа төлөвөө хуудас дахин ачаалсан ч харна", async () => {
+  await openQpay();
+  reload("/qpay"); // банкны апп руу шилжээд буцахад нэр, утас алга болохгүй
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+  await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
+  const { key } = api.createOrder.mock.calls[0][0];
+  const seen = { id: 31, createdAt: ORDER.createdAt, total: 24, status: "new", items: ORDER.items };
+  api.trackOrder.mockResolvedValue(seen);
+  reload("/my-orders");
+  expect(await screen.findByText("Бэлтгэж байна")).toBeInTheDocument();
+  expect(api.trackOrder).toHaveBeenCalledWith(key);
+  cleanup();
+  api.trackOrder.mockResolvedValue({ ...seen, status: "done" });
+  open("/my-orders");
+  expect(await screen.findByText("Бэлэн болсон")).toBeInTheDocument();
+});
+
+test("серверт байхгүй болсон захиалга алдаа болохгүй, холболт тасарвал мэдэгдэнэ", async () => {
+  localStorage.setItem("food-orders", JSON.stringify([{ id: 1, key: "a" }, { bad: true }]));
+  api.trackOrder.mockRejectedValue({ response: { status: 404 } });
+  open("/my-orders");
+  expect(await screen.findByText("Одоогоор захиалга алга.")).toBeInTheDocument();
+  cleanup();
+  api.trackOrder.mockRejectedValue(new Error("offline"));
+  open("/my-orders");
+  expect(await screen.findByText(/Төлөвийг шинэчилж чадсангүй/)).toBeInTheDocument();
 });

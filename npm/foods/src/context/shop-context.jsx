@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createOrder, foodImageUrl, getFoods } from "../api";
 import { PRODUCTS } from "../products";
+import { loadContact, loadOrders, rememberOrder, saveContact } from "./saved-orders";
 import { CART_KEY, clampCount, loadCart, parseCart, saveCart } from "./saved-cart";
 
-const newKey = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10).padEnd(8, "0")).join("");
+// Таах боломжгүй түлхүүр: захиалгын төлөвийг үүгээр хардаг.
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export const ShopContext = createContext(null);
 
@@ -13,7 +15,8 @@ export const ShopContextProvider = ({ children }) => {
   const [menuLoading, setMenuLoading] = useState(true); // зөвхөн анхны ачаалал
   const [cartItems, setCartItems] = useState(loadCart); // { хоолны id: тоо }
   const [someRemoved, setSomeRemoved] = useState(false);
-  const [contact, setContact] = useState(null); // { name, phone, note }. Хадгалахгүй, хуудас хаагдахад алга болно
+  const [contact, setContact] = useState(loadContact); // { name, phone, note }
+  const [myOrders, setMyOrders] = useState(loadOrders);
   const lastOrder = useRef({}); // тасарсан хүсэлтийг давтахад хоёр захиалга үүсгэхгүй
   const latestCart = useRef(cartItems);
   latestCart.current = cartItems;
@@ -73,6 +76,7 @@ export const ShopContextProvider = ({ children }) => {
       if (lastOrder.current.text !== text) lastOrder.current = { text, key: newKey() };
       try {
         const order = await createOrder({ ...content, key: lastOrder.current.key });
+        setMyOrders(rememberOrder({ id: order.id, key: lastOrder.current.key }));
         lastOrder.current = {};
         setCartItems({});
         return order;
@@ -84,7 +88,8 @@ export const ShopContextProvider = ({ children }) => {
 
     return {
       contact,
-      setContact,
+      setContact: (value) => { setContact(value); saveContact(value); },
+      myOrders,
       placeOrder,
       menu,
       loadMenu,
@@ -99,7 +104,7 @@ export const ShopContextProvider = ({ children }) => {
       getTotalCartAmount,
       getTotalCartCount: () => cartProducts.reduce((sum, product) => sum + cartItems[product.id], 0),
     };
-  }, [menu, loadMenu, menuLoading, someRemoved, cartItems, contact]);
+  }, [menu, loadMenu, menuLoading, someRemoved, cartItems, contact, myOrders]);
 
   return <ShopContext.Provider value={contextValue}>{children}</ShopContext.Provider>;
 };

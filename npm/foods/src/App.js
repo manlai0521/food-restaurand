@@ -14,6 +14,8 @@ import ScrollToTop from "./ui/ScrollToTop";
 import WaitForMenu from "./ui/WaitForMenu";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
+import Food from "./pages/shop/food";
+import MyOrders from "./pages/my-orders";
 import { Cart } from "./pages/cart/cart";
 import { Option } from "./pages/option";
 import { Login } from "./pages/login/login";
@@ -45,11 +47,13 @@ function App() {
             <Route path="/" element={<Shop />} />
             <Route path="/products" element={<Navigate to="/" replace />} />
             <Route element={<WaitForMenu />}>
+              <Route path="/food/:id" element={<Food />} />
               <Route path="/cart" element={<Cart />} />
               <Route path="/option" element={<Option />} />
               <Route path="/card" element={<Card />} />
               <Route path="/qpay" element={<Qpay />} />
             </Route>
+            <Route path="/my-orders" element={<MyOrders />} />
             <Route path="/feedback" element={<Feedback />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
