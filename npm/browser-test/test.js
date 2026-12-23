@@ -146,7 +146,7 @@ async function admin(page, shot, name) {
     const order = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /^№/ }) }).first();
     await order.getByRole('button', { name: /^Хүлээн авах/ }).click();
     await order.getByText('Бэлтгэж байна').waitFor();
-    await order.getByLabel(/^Төлбөр орсон/).check();
+    await order.getByLabel(/^Төлбөр орсон/).click(); // сервер хариулсны дараа тэмдэглэгдэнэ
     await order.getByText('Төлбөр орсон', { exact: true }).waitFor();
     await shot('2b-accepted');
     await order.getByRole('button', { name: /^Дууссан/ }).click();
