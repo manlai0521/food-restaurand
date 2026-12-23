@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, Card, Chip, Link, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, Checkbox, Chip, FormControlLabel, Link, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useOutletContext } from "react-router-dom";
-import { getOrders, setOrderStatus } from "../api";
+import { getOrders, updateOrder } from "../api";
 import { dateTime, money } from "../format";
 import Page from "../ui/Page";
 
 const REFRESH_MS = 15000;
 const STATUS = {
   new: { label: "Шинэ", color: "primary" },
+  accepted: { label: "Бэлтгэж байна", color: "info" },
   done: { label: "Дууссан", color: "secondary" },
   cancelled: { label: "Цуцалсан", color: "default" },
 };
@@ -25,16 +26,16 @@ function matches(order, search) {
     || (number.length >= 4 && digits(order.phone).includes(number));
 }
 
-function Order({ order, onStatus }) {
+function Order({ order, onChange }) {
   const [busy, setBusy] = useState(false);
-  const { label, color } = STATUS[order.status];
-  const change = async (status) => {
+  const { label, color } = STATUS[order.status === "new" && order.accepted ? "accepted" : order.status];
+  const change = async (next) => {
     setBusy(true);
-    await onStatus(order.id, status);
+    await onChange(order.id, next);
     setBusy(false);
   };
-  const button = (status, text, props) => (
-    <Button disabled={busy} onClick={() => change(status)} aria-label={`${text}: захиалга ${order.id}`} {...props}>{text}</Button>
+  const button = (next, text, props) => (
+    <Button disabled={busy} onClick={() => change(next)} aria-label={`${text}: захиалга ${order.id}`} {...props}>{text}</Button>
   );
 
   return (
@@ -58,15 +59,24 @@ function Order({ order, onStatus }) {
       </Box>
       <Stack direction="row" sx={{ justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
         <Typography sx={{ fontWeight: 600 }}>Нийт: {money(order.total)}</Typography>
-        <Typography variant="body2" color="text.secondary">{PAYMENT[order.payment]}, төлбөрийг шалгаагүй</Typography>
+        <Typography variant="body2" color="text.secondary">{PAYMENT[order.payment]}</Typography>
       </Stack>
-      <Stack direction="row" spacing={1} sx={{ mt: "auto", pt: 2 }}>
+      <FormControlLabel
+        label={order.paid ? "Төлбөр орсон" : "Төлбөр шалгаагүй"} sx={{ mt: 0.5 }}
+        control={(
+          <Checkbox
+            color="secondary" checked={Boolean(order.paid)} disabled={busy} onChange={(event) => change({ paid: event.target.checked })}
+            slotProps={{ input: { "aria-label": `Төлбөр орсон: захиалга ${order.id}` } }}
+          />
+        )}
+      />
+      <Stack direction="row" spacing={1} sx={{ mt: "auto", pt: 1.5 }}>
         {order.status === "new" ? (
           <>
-            {button("done", "Дууссан", { variant: "contained", color: "secondary" })}
-            {button("cancelled", "Цуцлах", { color: "error" })}
+            {button(...(order.accepted ? [{ status: "done" }, "Дууссан"] : [{ accepted: true }, "Хүлээн авах"]), { variant: "contained", color: "secondary" })}
+            {button({ status: "cancelled" }, "Цуцлах", { color: "error" })}
           </>
-        ) : button("new", "Шинэ болгож буцаах", { color: "inherit", variant: "outlined" })}
+        ) : button({ status: "new" }, "Буцааж нээх", { color: "inherit", variant: "outlined" })}
       </Stack>
     </Card>
   );
@@ -95,9 +105,9 @@ export default function Orders() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const handleStatus = async (id, status) => {
+  const handleChange = async (id, change) => {
     try {
-      await setOrderStatus(id, status);
+      await updateOrder(id, change);
     } catch (err) {
       console.error(err);
       setFailure(err.response?.data?.message || "Төлөвийг сольж чадсангүй. Дахин оролдоно уу.");
@@ -122,7 +132,7 @@ export default function Orders() {
             exclusive value={shown} aria-label="Захиалгын төлөв" sx={{ flexShrink: 0 }}
             onChange={(event, next) => { if (next) setShown(next); }}
           >
-            <ToggleButton value="new" sx={{ px: 2.5 }}>Шинэ ({waiting})</ToggleButton>
+            <ToggleButton value="new" sx={{ px: 2.5 }}>Дуусаагүй ({waiting})</ToggleButton>
             <ToggleButton value={ALL} sx={{ px: 2.5 }}>Бүгд</ToggleButton>
           </ToggleButtonGroup>
           <TextField
@@ -131,13 +141,13 @@ export default function Orders() {
           />
           </Stack>
           {visible.length === 0 && (
-            <Typography color="text.secondary">{search.trim() ? "Хайлтад тохирох захиалга алга." : shown === ALL ? "Одоогоор захиалга ирээгүй байна." : "Шинэ захиалга алга."}</Typography>
+            <Typography color="text.secondary">{search.trim() ? "Хайлтад тохирох захиалга алга." : shown === ALL ? "Одоогоор захиалга ирээгүй байна." : "Дуусаагүй захиалга алга."}</Typography>
           )}
           <Box
             component="ul" aria-label="Захиалгын жагсаалт"
             sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" } }}
           >
-            {visible.map((order) => <Order key={order.id} order={order} onStatus={handleStatus} />)}
+            {visible.map((order) => <Order key={order.id} order={order} onChange={handleChange} />)}
           </Box>
         </>
       )}

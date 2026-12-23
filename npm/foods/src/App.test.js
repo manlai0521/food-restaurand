@@ -5,6 +5,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
+import emailjs from "@emailjs/browser";
 import * as api from "./api";
 import { CART_KEY, parseCart } from "./context/saved-cart";
 import { PRODUCTS } from "./products";
@@ -14,7 +15,7 @@ jest.mock("./api", () => ({
   ...jest.requireActual("./api"),
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
   deleteFood: jest.fn(), signup: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
-  createOrder: jest.fn(), getOrders: jest.fn(), setOrderStatus: jest.fn(), getStats: jest.fn(),
+  createOrder: jest.fn(), getOrders: jest.fn(), updateOrder: jest.fn(), sendFeedback: jest.fn(), getFeedback: jest.fn(), setFeedbackSeen: jest.fn(), getStats: jest.fn(),
   getWaiting: jest.fn(), trackOrder: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
 }));
 
@@ -23,10 +24,12 @@ const FOOD = { id: 7, productName: "Хуушуур", price: 12, description: "Ү
 const ADMIN = { valid: true, name: "Эзэн", email: "owner@example.com", role: "admin" };
 const VISITOR = { ...ADMIN, email: "guest@example.com", role: "visitor" };
 const GUEST = { valid: false };
+const ORDER_AT = new Date(2026, 11, 23, 9, 5).getTime();
 const ORDER = {
-  id: 4, createdAt: new Date(2026, 11, 23, 9, 5).getTime(), customerName: "Бат", phone: "9911 2233", note: "2-р ширээ",
-  payment: "qpay", total: 12034, status: "new", items: [{ name: "Хуушуур", price: 12, count: 2 }, { name: "Бууз", price: 12010, count: 1 }],
+  id: 4, createdAt: ORDER_AT, customerName: "Бат", phone: "9911 2233", note: "2-р ширээ",
+  payment: "qpay", total: 12034, status: "new", accepted: 0, paid: 0, items: [{ name: "Хуушуур", price: 12, count: 2 }, { name: "Бууз", price: 12010, count: 1 }],
 };
+const MESSAGE = { id: 2, createdAt: ORDER_AT, name: "Сараа", email: "s@example.com", subject: "Талархал", message: "Амттай байлаа", seen: 0 };
 const DAYS = [17, 18, 19, 20, 21, 22, 23].map((date) => ({ start: new Date(2026, 11, date).getTime(), orders: 0, revenue: 0 }));
 const NO_STATS = { all: { orders: 0, revenue: 0 }, today: DAYS[6], days: DAYS, top: [] };
 
@@ -50,14 +53,15 @@ beforeEach(() => {
   api.createOrder.mockResolvedValue({ id: 31, total: 70 });
   api.getOrders.mockResolvedValue([ORDER]);
   api.getStats.mockResolvedValue(NO_STATS);
-  api.getWaiting.mockResolvedValue({ count: 1, latest: 4 });
-  [api.setFoodAvailable, api.createFood, api.updateFood, api.deleteFood, api.setOrderStatus].forEach((fn) => fn.mockResolvedValue({}));
+  api.getFeedback.mockResolvedValue([MESSAGE]);
+  api.getWaiting.mockResolvedValue({ count: 1, latest: 4, feedback: 0 });
+  [api.setFoodAvailable, api.createFood, api.updateFood, api.deleteFood, api.updateOrder, api.sendFeedback, api.setFeedbackSeen].forEach((fn) => fn.mockResolvedValue({}));
 });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 
 test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
-  ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/bruh", "Хуудас олдсонгүй"], ["/food/7", "Хуушуур"], ["/food/999", "Ийм хоол алга"], ["/my-orders", "Миний захиалга"],
+  ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/messages", "Санал хүсэлт"], ["/bruh", "Хуудас олдсонгүй"], ["/food/7", "Хуушуур"], ["/food/999", "Ийм хоол алга"], ["/my-orders", "Миний захиалга"],
   ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "Qpay"],
   ["/feedback", "Санал хүсэлт"], ["/login", "Админ тойм"], ["/home", "Админ тойм"], ["/signup", "Шинэ хаяг үүсгэх"],
   ["/admin", "Админ тойм"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
@@ -179,7 +183,7 @@ test("Expo-гийн вэб загвар дотор толгой хэсэг, ху
   style.remove();
 });
 
-const ADMIN_PATHS = ["/admin", "/adminb", "/new", "/form", "/product12", "/create", "/read/7", "/edit/7", "/piechart", "/cart1", "/orders"];
+const ADMIN_PATHS = ["/admin", "/adminb", "/new", "/form", "/product12", "/create", "/read/7", "/edit/7", "/piechart", "/cart1", "/orders", "/messages"];
 
 test.each([...ADMIN_PATHS, "/home"])("нэвтрээгүй хүнийг %s хуудаснаас нэвтрэх рүү илгээнэ", async (path) => {
   api.getSession.mockResolvedValue(GUEST);
@@ -332,12 +336,21 @@ test("админ ирсэн захиалгыг хараад дуусгана", a
   expect(card.getByRole("link", { name: "9911 2233" })).toHaveAttribute("href", "tel:99112233");
   expect(card.getByText("Тэмдэглэл: 2-р ширээ")).toBeInTheDocument();
   expect(card.getByText("Нийт: 12,034₮")).toBeInTheDocument();
-  api.getOrders.mockResolvedValue([{ ...ORDER, status: "done" }]);
+  api.getOrders.mockResolvedValue([{ ...ORDER, accepted: 1 }]);
+  click("button", "Хүлээн авах: захиалга 4");
+  expect(await screen.findByText("Бэлтгэж байна")).toBeInTheDocument();
+  expect(api.updateOrder).toHaveBeenLastCalledWith(4, { accepted: true });
+  api.getOrders.mockResolvedValue([{ ...ORDER, accepted: 1, paid: 1 }]);
+  fireEvent.click(screen.getByLabelText("Төлбөр орсон: захиалга 4"));
+  await waitFor(() => expect(screen.getByLabelText("Төлбөр орсон: захиалга 4")).toBeChecked());
+  expect(api.updateOrder).toHaveBeenLastCalledWith(4, { paid: true });
+  api.getOrders.mockResolvedValue([{ ...ORDER, accepted: 1, paid: 1, status: "done" }]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Дууссан: захиалга 4" })).toBeEnabled());
   click("button", "Дууссан: захиалга 4");
-  expect(await screen.findByText("Шинэ захиалга алга.")).toBeInTheDocument();
-  expect(api.setOrderStatus).toHaveBeenCalledWith(4, "done");
+  expect(await screen.findByText("Дуусаагүй захиалга алга.")).toBeInTheDocument();
+  expect(api.updateOrder).toHaveBeenLastCalledWith(4, { status: "done" });
   click("button", "Бүгд");
-  expect(screen.getByRole("button", { name: "Шинэ болгож буцаах: захиалга 4" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Буцааж нээх: захиалга 4" })).toBeInTheDocument();
 });
 
 test("анализ хуудсанд дүн, их захиалсан хоол гарна", async () => {
@@ -417,7 +430,7 @@ test("тойм хуудсанд хүлээгдэж байгаа захиалга
   expect(await screen.findByText("№4, Бат")).toBeInTheDocument();
   expect(screen.getByText("2 × Хуушуур, 1 × Бууз")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Захиалгууд, 1 шинэ" })).toHaveAttribute("href", "/orders");
-  expect(within(screen.getByRole("navigation", { name: "Админ цэс" })).getAllByRole("link")).toHaveLength(4);
+  expect(within(screen.getByRole("navigation", { name: "Админ цэс" })).getAllByRole("link")).toHaveLength(5);
   expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Тойм" })).toHaveAttribute("aria-current", "page");
 });
@@ -428,7 +441,7 @@ test("өөр админ хуудсан дээр байхад шинэ захиа
     open("/form");
     await screen.findByRole("link", { name: "Захиалгууд, 1 шинэ" });
     expect(screen.queryByText("Шинэ захиалга ирлээ")).not.toBeInTheDocument();
-    api.getWaiting.mockResolvedValue({ count: 2, latest: 5 });
+    api.getWaiting.mockResolvedValue({ count: 2, latest: 5, feedback: 1 });
     act(() => { jest.advanceTimersByTime(15000); });
     expect(await screen.findByText("Шинэ захиалга ирлээ")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Захиалгууд, 2 шинэ" })).toBeInTheDocument();
@@ -483,15 +496,20 @@ test("захиалсны дараа төлөвөө хуудас дахин ач�
   fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
   await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
   const { key } = api.createOrder.mock.calls[0][0];
-  const seen = { id: 31, createdAt: ORDER.createdAt, total: 24, status: "new", items: ORDER.items };
+  const seen = { id: 31, createdAt: ORDER.createdAt, total: 24, status: "new", accepted: 0, paid: 0, items: ORDER.items };
   api.trackOrder.mockResolvedValue(seen);
   reload("/my-orders");
-  expect(await screen.findByText("Бэлтгэж байна")).toBeInTheDocument();
+  expect(await screen.findByText("Илгээгдсэн")).toBeInTheDocument();
   expect(api.trackOrder).toHaveBeenCalledWith(key);
   cleanup();
-  api.trackOrder.mockResolvedValue({ ...seen, status: "done" });
+  api.trackOrder.mockResolvedValue({ ...seen, accepted: 1 });
+  open("/my-orders");
+  expect(await screen.findByText("Бэлтгэж байна")).toBeInTheDocument();
+  cleanup();
+  api.trackOrder.mockResolvedValue({ ...seen, status: "done", paid: 1 });
   open("/my-orders");
   expect(await screen.findByText("Бэлэн болсон")).toBeInTheDocument();
+  expect(screen.getByText("Нийт: 24₮, төлөгдсөн")).toBeInTheDocument();
 });
 
 test("серверт байхгүй болсон захиалга алдаа болохгүй, холболт тасарвал мэдэгдэнэ", async () => {
@@ -503,4 +521,31 @@ test("серверт байхгүй болсон захиалга алдаа б�
   api.trackOrder.mockRejectedValue(new Error("offline"));
   open("/my-orders");
   expect(await screen.findByText(/Төлөвийг шинэчилж чадсангүй/)).toBeInTheDocument();
+});
+
+test("санал серверт хадгалагдаж, имэйл очоогүй ч амжилттай гэж харагдана", async () => {
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  jest.spyOn(emailjs, "send").mockRejectedValue(new Error("no mail"));
+  open("/feedback");
+  type(/Нэр/, "Бат");
+  type(/Имэйл/, "bat@example.com");
+  type(/Гарчиг/, "Амттай");
+  type(/Санал хүсэлт/, "Баярлалаа");
+  api.sendFeedback.mockRejectedValueOnce(new Error("offline"));
+  click("button", "Илгээх");
+  expect(await screen.findByText(/Санал илгээгдсэнгүй/)).toBeInTheDocument();
+  expect(emailjs.send).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(/Гарчиг/)).toHaveValue("Амттай");
+  click("button", "Илгээх");
+  expect(await screen.findByText("Таны санал илгээгдлээ")).toBeInTheDocument();
+  expect(api.sendFeedback).toHaveBeenLastCalledWith({ name: "Бат", email: "bat@example.com", subject: "Амттай", message: "Баярлалаа" });
+});
+
+test("админ саналыг уншаад тэмдэглэнэ", async () => {
+  open("/messages");
+  expect(await screen.findByText("Амттай байлаа")).toBeInTheDocument();
+  api.getFeedback.mockResolvedValue([{ ...MESSAGE, seen: 1 }]);
+  click("button", "Уншсан: Талархал");
+  expect(await screen.findByRole("button", { name: "Уншаагүй болгох: Талархал" })).toBeInTheDocument();
+  expect(api.setFeedbackSeen).toHaveBeenCalledWith(2, true);
 });
