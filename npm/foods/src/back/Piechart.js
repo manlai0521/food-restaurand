@@ -6,7 +6,7 @@ import { money } from "../format";
 import Page from "../ui/Page";
 
 const Figure = ({ label, value }) => (
-  <Card sx={{ p: 2.5 }}>
+  <Card sx={{ p: { xs: 2, sm: 2.5 }, overflowWrap: "anywhere" }}>
     <Typography color="text.secondary">{label}</Typography>
     <Typography variant="h3" component="p" sx={{ mt: 0.5, fontVariantNumeric: "lining-nums" }}>{value}</Typography>
   </Card>
@@ -38,7 +38,7 @@ export default function Piechart() {
       {!stats && !failed && <Skeleton role="status" aria-label="Ачаалж байна" variant="rounded" height={240} />}
       {stats && (
         <>
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" } }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" } }}>
             <Figure label="Өнөөдрийн захиалга" value={stats.today.orders} />
             <Figure label="Өнөөдрийн дүн" value={money(stats.today.revenue)} />
             <Figure label="Нийт захиалга" value={stats.all.orders} />

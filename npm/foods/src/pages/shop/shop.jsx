@@ -122,8 +122,8 @@ function Shop() {
           {visible.map((product) => <Product key={product.id} data={product} />)}
         </Box>
         {menu.length === 0 && <Typography color="text.secondary">Цэсэнд одоогоор хоол алга.</Typography>}
-        <CartBar />
       </Box>
+      <CartBar />
     </Container>
   );
 }
