@@ -31,7 +31,7 @@ export default function FeaturedDish({ dish }) {
       <Box
         sx={{
           position: "relative", overflow: "hidden", borderRadius: "28px", bgcolor: "background.paper",
-          height: { xs: 380, md: "min(60vh, 540px)" }, minHeight: 360,
+          height: { xs: 320, md: "min(60vh, 540px)" }, minHeight: { md: 360 },
         }}
       >
         <FoodImage

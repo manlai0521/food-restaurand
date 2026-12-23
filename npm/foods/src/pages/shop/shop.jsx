@@ -47,21 +47,21 @@ function Hero({ featured, onShowMenu }) {
     <Box
       component="section"
       sx={{
-        py: { xs: 4, md: 5 },
+        pt: { xs: 3, md: 5 }, pb: { xs: 2, md: 5 },
         display: "grid",
         gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" },
-        gap: { xs: 4, md: 8 },
+        gap: { xs: 3, md: 8 },
         alignItems: "center",
       }}
     >
       <Box>
         <Typography variant="h1">Халуун хоолоо сонгоод захиалаарай</Typography>
-        <Typography color="text.secondary" sx={{ mt: 2.5, fontSize: "1.125rem", maxWidth: "42ch" }}>
+        <Typography color="text.secondary" sx={{ display: { xs: "none", md: "block" }, mt: 2.5, fontSize: "1.125rem", maxWidth: "42ch" }}>
           Нэгдүгээр, хоёрдугаар хоол, уух зүйлсээ эндээс сонгоно.
         </Typography>
-        <Box sx={{ mt: 4, display: "flex", flexWrap: "wrap", gap: 1.5 }}>
+        <Box sx={{ mt: { xs: 2.5, md: 4 }, display: "flex", flexWrap: "wrap", gap: 1.5 }}>
           <Button variant="contained" size="large" onClick={onShowMenu}>Цэс үзэх</Button>
-          <Button component={RouterLink} to="/cart" variant="outlined" color="inherit" size="large">Сагс харах</Button>
+          <Button component={RouterLink} to="/cart" variant="outlined" color="inherit" size="large" sx={{ display: { xs: "none", md: "inline-flex" } }}>Сагс харах</Button>
         </Box>
       </Box>
 
