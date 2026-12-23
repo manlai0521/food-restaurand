@@ -9,12 +9,14 @@ const TABS = [
   { to: "/orders", label: "Захиалгууд", match: /^\/orders/ },
   { to: "/form", label: "Хоол", match: /^\/(form|create|read|edit)/ },
   { to: "/piechart", label: "Анализ", match: /^\/piechart/ },
+  { to: "/messages", label: "Санал", match: /^\/messages/ },
 ];
 
 // Админ хуудас бүрийн дээд цэс. Шинэ захиалга ирэхэд аль ч хуудсан дээр мэдэгдэнэ.
 export default function AdminLayout() {
   const { pathname } = useLocation();
   const [waiting, setWaiting] = useState(0);
+  const [unseen, setUnseen] = useState(0); // уншаагүй санал
   const [arrived, setArrived] = useState(false);
   const latest = useRef(null); // хамгийн сүүлд харсан захиалгын дугаар
 
@@ -24,6 +26,7 @@ export default function AdminLayout() {
       if (latest.current !== null && next.latest > latest.current) setArrived(true);
       latest.current = Math.max(latest.current ?? 0, next.latest);
       setWaiting(next.count);
+      setUnseen(next.feedback);
     } catch (err) {
       console.error(err); // дараагийн удаа дахин оролдоно
     }
@@ -35,6 +38,7 @@ export default function AdminLayout() {
     return () => clearInterval(timer);
   }, [refreshWaiting]);
 
+  const counts = { "/orders": waiting, "/messages": unseen };
   const current = TABS.find(({ match }) => match.test(pathname))?.to ?? false;
   return (
     <>
@@ -47,15 +51,15 @@ export default function AdminLayout() {
             {TABS.map(({ to, label }) => (
               <Tab
                 key={to} component={RouterLink} to={to} value={to} role={undefined} aria-selected={undefined}
-                aria-current={current === to ? "page" : undefined} sx={{ minHeight: 52, textTransform: "none", px: { xs: 1.5, sm: 2.5 }, ...(to === "/orders" && waiting > 0 && { "&&": { pr: 4 } }) }}
-                aria-label={to === "/orders" && waiting > 0 ? `${label}, ${waiting} шинэ` : undefined}
-                label={to === "/orders" ? <Badge badgeContent={waiting} color="primary" sx={{ "& .MuiBadge-badge": { right: -8 } }}>{label}</Badge> : label}
+                aria-current={current === to ? "page" : undefined} sx={{ minHeight: 52, textTransform: "none", px: { xs: 1.5, sm: 2.5 }, ...(counts[to] > 0 && { "&&": { pr: 4 } }) }}
+                aria-label={counts[to] > 0 ? `${label}, ${counts[to]} шинэ` : undefined}
+                label={to in counts ? <Badge badgeContent={counts[to]} color="primary" sx={{ "& .MuiBadge-badge": { right: -8 } }}>{label}</Badge> : label}
               />
             ))}
           </Tabs>
         </Container>
       </Box>
-      <Outlet context={{ waiting, refreshWaiting }} />
+      <Outlet context={{ waiting, unseen, refreshWaiting }} />
       <Snackbar
         open={arrived && current !== "/orders"} autoHideDuration={12000}
         onClose={(event, reason) => { if (reason !== "clickaway") setArrived(false); }}

@@ -16,6 +16,12 @@ export function openDatabase(file) {
     const insertSql = `INSERT INTO food (productName, price, description, productType, productImage)
                        VALUES (:name, :price, :description, :type, :image)`;
 
+    // Хуучин файлд дутуу байгаа тийм/үгүй (1/0) баганыг нэмнэ
+    const addColumn = (table, name, initial) => {
+        if (db.prepare(`PRAGMA table_info(${table})`).all().some((column) => column.name === name)) return;
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} INTEGER NOT NULL DEFAULT ${initial} CHECK (${name} IN (0, 1))`);
+    };
+
     // IMMEDIATE: хоёр сервер зэрэг эхэлбэл цэсийг зөвхөн нэг нь бичнэ
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -32,11 +38,8 @@ export function openDatabase(file) {
             const insert = db.prepare(insertSql);
             for (const food of MENU) insert.run(food);
         }
-        // Хуучин санд энэ багана байхгүй. 0: түр дууссан, цэсэнд харагдах ч захиалж болохгүй
-        const columns = db.prepare('PRAGMA table_info(food)').all();
-        if (!columns.some(({ name }) => name === 'available')) {
-            db.exec('ALTER TABLE food ADD COLUMN available INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1))');
-        }
+        // 0: түр дууссан, цэсэнд харагдах ч захиалж болохгүй
+        addColumn('food', 'available', 1);
         // role: 'admin' эрхийг зөвхөн create-admin.js өгнө, сайтаас бүртгүүлэгч 'visitor' байна
         db.exec(`CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +70,18 @@ export function openDatabase(file) {
             price REAL NOT NULL,
             count INTEGER NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS order_items_order ON order_items (orderId);`);
+        CREATE INDEX IF NOT EXISTS order_items_order ON order_items (orderId);
+        CREATE TABLE IF NOT EXISTS feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            createdAt INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL
+        );`);
+        addColumn('orders', 'accepted', 0); // гал тогоо хүлээн авсан
+        addColumn('orders', 'paid', 0); // ажилтан төлбөрийг шалгасан
+        addColumn('feedback', 'seen', 0);
         db.exec('COMMIT');
     } catch (err) {
         db.exec('ROLLBACK');
@@ -96,16 +110,22 @@ export function openDatabase(file) {
                                  WHERE sessions.tokenHash = ? AND sessions.expiresAt > ?`),
         dropSession: db.prepare('DELETE FROM sessions WHERE tokenHash = ?'),
         orderByKey: db.prepare('SELECT id, total FROM orders WHERE requestKey = ?'),
-        trackOrder: db.prepare('SELECT id, createdAt, total, status FROM orders WHERE requestKey = ?'),
+        trackOrder: db.prepare('SELECT id, createdAt, total, status, accepted, paid FROM orders WHERE requestKey = ?'),
         addOrder: db.prepare(`INSERT INTO orders (requestKey, createdAt, customerName, phone, note, payment, total)
                               VALUES (:key, :createdAt, :name, :phone, :note, :payment, :total)`),
         addOrderItem: db.prepare('INSERT INTO order_items (orderId, name, price, count) VALUES (?, ?, ?, ?)'),
         // Шинэ захиалга хэзээ ч жагсаалтаас үлдэхгүй: эхэнд нь гарна
-        orders: db.prepare(`SELECT id, createdAt, customerName, phone, note, payment, total, status FROM orders
+        orders: db.prepare(`SELECT id, createdAt, customerName, phone, note, payment, total, status, accepted, paid FROM orders
                             ORDER BY status = 'new' DESC, id DESC LIMIT 200`),
         orderItems: db.prepare('SELECT name, price, count FROM order_items WHERE orderId = ? ORDER BY rowid'),
-        setOrderStatus: db.prepare('UPDATE orders SET status = ? WHERE id = ?'),
-        waiting: db.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS latest FROM orders WHERE status = 'new'"),
+        updateOrder: db.prepare(`UPDATE orders SET status = COALESCE(:status, status), accepted = COALESCE(:accepted, accepted),
+                                 paid = COALESCE(:paid, paid) WHERE id = :id`),
+        addFeedback: db.prepare(`INSERT INTO feedback (createdAt, name, email, subject, message)
+                                 VALUES (:createdAt, :name, :email, :subject, :message)`),
+        feedback: db.prepare('SELECT * FROM feedback ORDER BY id DESC LIMIT 200'),
+        setSeen: db.prepare('UPDATE feedback SET seen = ? WHERE id = ?'),
+        unseen: db.prepare('SELECT COUNT(*) AS count FROM feedback WHERE seen = 0'),
+        waiting: db.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS latest FROM orders WHERE status = 'new' AND accepted = 0"),
         totals: db.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue FROM orders
                             WHERE status <> 'cancelled' AND createdAt >= ? AND createdAt < ?`),
         topFoods: db.prepare(`SELECT name, SUM(count) AS count, SUM(count * price) AS revenue FROM order_items
@@ -167,8 +187,16 @@ export function openDatabase(file) {
             return order && { ...order, items: statements.orderItems.all(order.id) };
         },
         orders: () => statements.orders.all().map((order) => ({ ...order, items: statements.orderItems.all(order.id) })),
-        setOrderStatus: (id, status) => ({ affectedRows: Number(statements.setOrderStatus.run(status, id).changes) }),
-        waiting: () => statements.waiting.get(),
+        // change: { status, accepted, paid }, зөвхөн өгснийг нь өөрчилнө
+        updateOrder: (id, { status = null, accepted, paid }) => {
+            const flag = (value) => (value === undefined ? null : Number(value));
+            const result = statements.updateOrder.run({ id, status, accepted: flag(accepted), paid: flag(paid) });
+            return { affectedRows: Number(result.changes) };
+        },
+        addFeedback: (feedback) => { statements.addFeedback.run({ ...feedback, createdAt: Date.now() }); },
+        feedback: () => statements.feedback.all(),
+        setSeen: (id, seen) => ({ affectedRows: Number(statements.setSeen.run(Number(seen), id).changes) }),
+        waiting: () => ({ ...statements.waiting.get(), feedback: statements.unseen.get().count }),
         // dayStarts: өдөр бүрийн эхлэл, хамгийн сүүлийнх нь өнөөдөр
         stats: (dayStarts) => {
             const days = dayStarts.map((start, i) => ({

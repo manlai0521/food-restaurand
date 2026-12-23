@@ -29,6 +29,7 @@ import Choose from "./back/choose";
 import Create from "./back/Create";
 import Feedback from "./back/Feedback";
 import Form from "./back/Form";
+import Messages from "./back/Messages";
 import Orders from "./back/Orders";
 import Piechart from "./back/Piechart";
 import Read from "./back/Read";
@@ -64,6 +65,7 @@ function App() {
               <Route element={<AdminLayout />}>
                 <Route path="/adminb" element={<Adminb />} />
                 <Route path="/orders" element={<Orders />} />
+                <Route path="/messages" element={<Messages />} />
                 <Route path="/form" element={<Form />} />
                 <Route path="/create" element={<Create />} />
                 <Route path="/read/:id" element={<Read />} />

@@ -296,7 +296,7 @@ test('an order reaches the admin with the prices of the menu', async () => {
     const [{ createdAt, ...saved }] = await (await send('GET', '/orders')).json();
     assert.ok(Math.abs(Date.now() - createdAt) < 60000);
     assert.deepEqual(saved, {
-        id, customerName: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay', total: 40, status: 'new',
+        id, customerName: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
 });
@@ -374,9 +374,9 @@ test('a sold out dish stays on the menu but cannot be ordered', async () => {
 
 test('waiting orders are counted', async () => {
     const waiting = async () => (await send('GET', '/orders/waiting')).json();
-    assert.deepEqual(await waiting(), { count: 0, latest: 0 });
+    assert.deepEqual(await waiting(), { count: 0, latest: 0, feedback: 0 });
     const { id } = await (await guest('POST', '/orders', order())).json();
-    assert.deepEqual(await waiting(), { count: 1, latest: id });
+    assert.deepEqual(await waiting(), { count: 1, latest: id, feedback: 0 });
     await send('PUT', `/orders/${id}`, { status: 'done' });
     assert.equal((await waiting()).count, 0);
 });
@@ -414,9 +414,62 @@ test('a visitor follows an order with its key and sees no personal details', asy
     await send('PUT', `/orders/${id}`, { status: 'done' });
     const { createdAt, ...seen } = await (await guest('GET', `/orders/track/${body.key}`)).json();
     assert.deepEqual(seen, {
-        id, total: 40, status: 'done',
+        id, total: 40, status: 'done', accepted: 0, paid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
     assert.equal((await guest('GET', `/orders/track/${'0'.repeat(32)}`)).status, 404);
     assert.equal((await guest('GET', `/orders/track/${id}`)).status, 404);
+});
+
+test('accepting and paying are marked separately from the status', async () => {
+    const { id } = await (await guest('POST', '/orders', order())).json();
+    const now = async () => { const [{ status, accepted, paid }] = await (await send('GET', '/orders')).json(); return [status, accepted, paid]; };
+    for (const bad of [{}, { paid: 1 }, { accepted: 'yes' }, { status: 'eaten', paid: true }]) {
+        assert.equal((await send('PUT', `/orders/${id}`, bad)).status, 400);
+    }
+    assert.deepEqual(await now(), ['new', 0, 0]);
+    await send('PUT', `/orders/${id}`, { accepted: true });
+    assert.deepEqual(await now(), ['new', 1, 0]);
+    assert.equal((await (await send('GET', '/orders/waiting')).json()).count, 0);
+    await send('PUT', `/orders/${id}`, { paid: true });
+    await send('PUT', `/orders/${id}`, { status: 'done' });
+    assert.deepEqual(await now(), ['done', 1, 1]);
+    await send('PUT', `/orders/${id}`, { paid: false });
+    assert.deepEqual(await now(), ['done', 1, 0]);
+});
+
+const note = { name: 'Бат', email: 'bat@example.com', subject: 'Амттай', message: 'Цуйван их гоё байлаа' };
+
+test('feedback reaches only the admin', async () => {
+    for (const bad of [{ name: ' ' }, { email: 'x' }, { subject: 5 }, { message: '' }, { message: 'x'.repeat(5001) }]) {
+        assert.equal((await guest('POST', '/feedback', { ...note, ...bad })).status, 400);
+    }
+    assert.equal((await guest('POST', '/feedback', note)).status, 201);
+    for (const [client, status] of [[guest, 401], [request(await visitor()), 403]]) {
+        assert.equal((await client('GET', '/feedback')).status, status);
+        assert.equal((await client('PUT', '/feedback/1', { seen: true })).status, status);
+    }
+    const [{ createdAt, ...saved }] = await (await send('GET', '/feedback')).json();
+    assert.deepEqual(saved, { id: 1, ...note, seen: 0 });
+    assert.equal((await (await send('GET', '/orders/waiting')).json()).feedback, 1);
+    assert.equal((await send('PUT', '/feedback/1', { seen: true })).status, 200);
+    assert.equal((await send('PUT', '/feedback/9', { seen: true })).status, 404);
+    assert.equal((await (await send('GET', '/orders/waiting')).json()).feedback, 0);
+});
+
+test('one address cannot flood the feedback', async () => {
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((await guest('POST', '/feedback', note)).status);
+    assert.deepEqual([statuses[9], statuses[10]], [201, 429]);
+});
+
+test('orders made before accepting and paying existed are kept', async () => {
+    await guest('POST', '/orders', order());
+    db.close();
+    const old = new DatabaseSync(dbFile);
+    old.exec('ALTER TABLE orders DROP COLUMN accepted; ALTER TABLE orders DROP COLUMN paid; DROP TABLE feedback;');
+    old.close();
+    reopen();
+    const [{ accepted, paid, total }] = await (await send('GET', '/orders')).json();
+    assert.deepEqual([accepted, paid, total], [0, 0, 40]);
 });

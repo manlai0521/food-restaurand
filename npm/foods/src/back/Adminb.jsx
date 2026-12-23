@@ -42,15 +42,15 @@ export function Adminb() {
       {data && (
         <>
           <Box sx={{ ...figuresSx, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" } }}>
-            <Figure label="Хүлээгдэж байгаа" value={data.orders.length} />
+            <Figure label="Дуусаагүй" value={data.orders.length} />
             <Figure label="Өнөөдрийн захиалга" value={data.stats.today.orders} />
             <Figure label="Өнөөдрийн дүн" value={money(data.stats.today.revenue)} />
           </Box>
           <Stack direction="row" sx={{ mt: 5, mb: 1.5, justifyContent: "space-between", alignItems: "center", gap: 2 }}>
-            <Typography variant="h3" component="h2">Шинэ захиалга</Typography>
+            <Typography variant="h3" component="h2">Дуусаагүй захиалга</Typography>
             <Button component={RouterLink} to="/orders" color="secondary">Бүгдийг харах</Button>
           </Stack>
-          {data.orders.length === 0 && <Typography color="text.secondary">Хүлээгдэж байгаа захиалга алга.</Typography>}
+          {data.orders.length === 0 && <Typography color="text.secondary">Дуусаагүй захиалга алга.</Typography>}
           <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1.5 }}>
             {data.orders.slice(0, SHOWN).map((order) => (
               <Card key={order.id} component="li" sx={{ p: 2, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", overflowWrap: "anywhere" }}>

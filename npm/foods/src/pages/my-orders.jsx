@@ -8,7 +8,8 @@ import Page from "../ui/Page";
 
 const REFRESH_MS = 15000;
 const STATUS = {
-  new: { label: "Бэлтгэж байна", color: "primary" },
+  new: { label: "Илгээгдсэн", color: "default" },
+  accepted: { label: "Бэлтгэж байна", color: "primary" },
   done: { label: "Бэлэн болсон", color: "secondary" },
   cancelled: { label: "Цуцлагдсан", color: "default" },
 };
@@ -49,19 +50,22 @@ export default function MyOrders() {
         </Stack>
       )}
       <Box component="ul" aria-label="Миний захиалга" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 2 }}>
-        {(orders || []).map((order) => (
+        {(orders || []).map((order) => {
+          const { label, color } = STATUS[order.status === "new" && order.accepted ? "accepted" : order.status];
+          return (
           <Card key={order.id} component="li" sx={{ p: 2.5, overflowWrap: "anywhere" }}>
             <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
               <Typography variant="h3" component="h2">№{order.id}</Typography>
-              <Chip label={STATUS[order.status].label} color={STATUS[order.status].color} />
+              <Chip label={label} color={color} />
               <Typography variant="body2" color="text.secondary" sx={{ ml: "auto" }}>{dateTime(order.createdAt)}</Typography>
             </Stack>
             <Typography color="text.secondary" sx={{ mt: 1.5 }}>
               {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
             </Typography>
-            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}</Typography>
+            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}{order.paid ? ", төлөгдсөн" : ""}</Typography>
           </Card>
-        ))}
+          );
+        })}
       </Box>
     </Page>
   );

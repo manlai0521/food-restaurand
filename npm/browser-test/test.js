@@ -1,4 +1,4 @@
-// Сайтыг жинхэнэ Chrome дээр, жинхэнэ сервер, түр мэдээллийн сантай ажиллуулж шалгана. Зургууд shots/ хавтсанд гарна.
+// Сайтыг жинхэнэ хөтөч дээр (BROWSER=webkit бол iPhone-ы Safari-гийн хөдөлгүүр, үгүй бол Chrome), жинхэнэ сервер, түр мэдээллийн сантай ажиллуулж шалгана. Зургууд shots/ хавтсанд гарна.
 // Өмнө нь: cd ../foods && npx expo export:web
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, devices, webkit } from 'playwright-core';
 import { createApp } from '../server/app.js';
 import { hashPassword } from '../server/auth.js';
 import { openDatabase } from '../server/db.js';
@@ -31,7 +31,8 @@ const site = createServer((req, res) => {
     createReadStream(found).pipe(res);
 }).listen(19006, 'localhost');
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const isWebkit = process.env.BROWSER === 'webkit';
+const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome' }));
 const problems = [];
 
 // Хуудсан дотор ажиллана: тасарсан бичиг, ирмэгээс гарсан элемент, эвдэрсэн зураг, хуруугаар дарахад жижиг товч.
@@ -54,6 +55,8 @@ function findLayoutProblems(isPhone) {
 
 async function visit(name, options, steps) {
     const context = await browser.newContext({ locale: 'mn-MN', timezoneId: 'Asia/Ulaanbaatar', reducedMotion: 'reduce', ...options });
+    // Туршилтаас жинхэнэ имэйл илгээхгүй
+    await context.route('https://api.emailjs.com/**', (route) => route.fulfill({ status: 200, body: 'OK', headers: { 'Access-Control-Allow-Origin': '*' } }));
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
@@ -114,8 +117,16 @@ async function visitor(page, shot) {
     await page.getByRole('heading', { name: 'Захиалга илгээгдлээ' }).waitFor();
     await shot('7-sent');
     await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
-    await page.getByText('Бэлтгэж байна').waitFor();
+    await page.getByText('Илгээгдсэн', { exact: true }).waitFor();
     await shot('8-status');
+    await page.goto(`${SITE}/feedback`);
+    await page.getByLabel(/Нэр/).fill('Жишээ Зочин');
+    await page.getByLabel(/Имэйл/).fill('guest@example.com');
+    await page.getByLabel(/Гарчиг/).fill('Талархал');
+    await page.getByLabel(/Санал хүсэлт/).fill('Хоол их амттай байлаа.');
+    await page.getByRole('button', { name: 'Илгээх' }).click();
+    await page.getByText('Таны санал илгээгдлээ').waitFor();
+    await shot('9-feedback');
 }
 
 async function admin(page, shot, name) {
@@ -131,6 +142,19 @@ async function admin(page, shot, name) {
     await tabs.getByRole('link', { name: /Захиалгууд/ }).click();
     await page.getByRole('heading', { name: /^№/ }).first().waitFor();
     await shot('2-orders');
+    // Нэг захиалгыг хүлээн авч, төлсөн гэж тэмдэглээд дуусгана
+    const order = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /^№/ }) }).first();
+    await order.getByRole('button', { name: /^Хүлээн авах/ }).click();
+    await order.getByText('Бэлтгэж байна').waitFor();
+    await order.getByLabel(/^Төлбөр орсон/).click(); // сервер хариулсны дараа тэмдэглэгдэнэ
+    await order.getByText('Төлбөр орсон', { exact: true }).waitFor();
+    await shot('2b-accepted');
+    await order.getByRole('button', { name: /^Дууссан/ }).click();
+    await page.getByRole('button', { name: 'Бүгд' }).click();
+    await page.getByRole('button', { name: /^Буцааж нээх/ }).first().waitFor();
+    await tabs.getByRole('link', { name: /Санал/ }).click();
+    await page.getByText('Хоол их амттай байлаа.').first().waitFor();
+    await shot('2c-feedback');
     await tabs.getByRole('link', { name: 'Анализ' }).click();
     await page.getByRole('heading', { name: 'Сүүлийн 7 хоног' }).waitFor();
     await shot('3-figures', { full: true });
@@ -162,12 +186,14 @@ async function admin(page, shot, name) {
     assert.equal(await saved.evaluate((img) => img.naturalWidth), 1600);
 }
 
-const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const iphone = { ...devices['iPhone 14'], defaultBrowserType: undefined };
+const phone = isWebkit ? iphone : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const desktop = { viewport: { width: 1280, height: 800 } };
-await visit('phone', phone, visitor);
-await visit('desktop', desktop, visitor);
-await visit('admin-phone', phone, admin);
-await visit('admin-desktop', desktop, admin);
+const prefix = isWebkit ? 'iphone' : 'phone';
+await visit(prefix, phone, visitor);
+if (!isWebkit) await visit('desktop', desktop, visitor);
+await visit(`admin-${prefix}`, phone, admin);
+if (!isWebkit) await visit('admin-desktop', desktop, admin);
 
 await browser.close();
 api.closeAllConnections(); api.close();

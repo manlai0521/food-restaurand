@@ -276,10 +276,43 @@ app.get('/orders/waiting', requireAdmin, route(async () => db.waiting()));
 
 app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
     const id = parseId(req.params.id);
-    const status = req.body?.status;
-    if (!STATUSES.includes(status)) throw httpError(400, "Төлөв буруу байна");
-    const result = db.setOrderStatus(id, status);
+    const { status, accepted, paid } = req.body ?? {};
+    const optionalFlag = (value) => value === undefined || typeof value === 'boolean';
+    const valid = (status === undefined || STATUSES.includes(status)) && optionalFlag(accepted) && optionalFlag(paid)
+        && [status, accepted, paid].some((value) => value !== undefined);
+    if (!valid) throw httpError(400, "Төлөв буруу байна");
+    const result = db.updateOrder(id, { status, accepted, paid });
     if (result.affectedRows === 0) throw httpError(404, "Захиалга олдсонгүй");
+    return result;
+}));
+
+//Санал хүсэлт. Илгээх нь нээлттэй, унших нь зөвхөн админд.
+const feedbackByIp = createLimiter(10, 60 * MINUTE);
+const LONGEST = { name: 100, subject: 200, message: 5000 };
+
+app.post('/feedback', express.json({ limit: '30kb' }), route(async (req, res) => {
+    const { name, email, subject, message } = req.body ?? {};
+    const problem = checkEmail(email);
+    if (problem) throw httpError(400, problem);
+    const texts = Object.fromEntries(Object.entries({ name, subject, message }).map(([key, value]) => {
+        if (typeof value !== 'string' || !value.trim()) throw httpError(400, "Бүх талбарыг бөглөнө үү");
+        if (value.length > LONGEST[key]) throw httpError(400, "Бичвэр хэт урт байна");
+        return [key, value.trim()];
+    }));
+    if (feedbackByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
+    feedbackByIp.add(req.ip);
+    db.addFeedback({ ...texts, email: email.trim() });
+    res.status(201);
+    return { created: true };
+}));
+
+app.get('/feedback', requireAdmin, route(async () => db.feedback()));
+
+app.put('/feedback/:id', requireAdmin, smallJson, route(async (req) => {
+    const id = parseId(req.params.id);
+    if (typeof req.body?.seen !== 'boolean') throw httpError(400, "Төлөв буруу байна");
+    const result = db.setSeen(id, req.body.seen);
+    if (result.affectedRows === 0) throw httpError(404, "Санал олдсонгүй");
     return result;
 }));
 
