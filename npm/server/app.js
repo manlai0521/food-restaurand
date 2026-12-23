@@ -48,6 +48,34 @@ function parseFood(body) {
     return { name: name.trim(), price: priceNumber, type, description };
 }
 
+const PAYMENTS = ["qpay", "card"];
+const STATUSES = ["new", "done", "cancelled"];
+
+function parseOrder(body) {
+    const { key, name, phone, note = '', payment, items, total } = body ?? {};
+    if (typeof key !== 'string' || !/^[\w-]{16,64}$/.test(key)) throw httpError(400, "Хүсэлт буруу байна");
+    if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
+    if (typeof phone !== 'string' || !/^\+?[\d\s-]{8,20}$/.test(phone.trim())) throw httpError(400, "Утасны дугаараа зөв оруулна уу");
+    if (typeof note !== 'string' || note.length > 500) throw httpError(400, "Тэмдэглэл 500 тэмдэгтээс хэтрэхгүй");
+    if (!PAYMENTS.includes(payment)) throw httpError(400, "Төлбөрийн төрлөө сонгоно уу");
+    if (!Array.isArray(items) || items.length === 0 || items.length > 100) throw httpError(400, "Сагс хоосон байна");
+    const ids = new Set();
+    for (const item of items) {
+        const valid = Number.isSafeInteger(item?.id) && item.id > 0
+            && Number.isInteger(item.count) && item.count >= 1 && item.count <= 99 && !ids.has(item.id);
+        if (!valid) throw httpError(400, "Захиалгын хоол, тоо буруу байна");
+        ids.add(item.id);
+    }
+    if (typeof total !== 'number') throw httpError(400, "Нийт дүн буруу байна");
+    return {
+        total,
+        order: {
+            key, name: name.trim(), phone: phone.trim(), note: note.trim(), payment,
+            items: items.map(({ id, count }) => ({ id, count }))
+        }
+    };
+}
+
 // Returns the value for productImage and, for a new upload, the file it was saved to
 async function saveImage(image, uploadsDir) {
     if (image === undefined || image === null) return { url: '' };
@@ -72,8 +100,10 @@ async function saveImage(image, uploadsDir) {
     return { url: `/uploads/${name}`, file };
 }
 
-export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false } = {}) {
+export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false, trustProxy = false } = {}) {
 const app = express();
+// Прокси ард ажиллахад оролдлогын хязгаарыг зочин бүрийн хаягаар тоолно
+app.set('trust proxy', trustProxy);
 
 app.use(cors({
     origin: corsOrigins,
@@ -210,6 +240,35 @@ app.put('/update/:id', adminWrite, route(async (req) => {
 }));
 
 app.delete('/delete/:id', requireAdmin, route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
+
+//Захиалга. Илгээх нь нээлттэй, харах, төлөв солих нь зөвхөн админд.
+const orderByIp = createLimiter(30, 15 * MINUTE);
+
+app.post('/orders', smallJson, route(async (req, res) => {
+    const { order, total: shownTotal } = parseOrder(req.body);
+    if (orderByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
+    const saved = db.createOrder(order, (total, foods) => {
+        if (foods.some(({ food }) => !food) || Math.abs(total - shownTotal) > 0.005) {
+            throw httpError(409, "Цэс өөрчлөгдсөн байна. Сагсаа шалгаад дахин илгээнэ үү");
+        }
+    });
+    orderByIp.add(req.ip);
+    res.status(201);
+    return saved;
+}));
+
+app.get('/orders', requireAdmin, route(async () => db.orders()));
+
+app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
+    const id = parseId(req.params.id);
+    const status = req.body?.status;
+    if (!STATUSES.includes(status)) throw httpError(400, "Төлөв буруу байна");
+    const result = db.setOrderStatus(id, status);
+    if (result.affectedRows === 0) throw httpError(404, "Захиалга олдсонгүй");
+    return result;
+}));
+
+app.get('/stats', requireAdmin, route(async () => db.stats(new Date().setHours(0, 0, 0, 0))));
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

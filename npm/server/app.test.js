@@ -278,3 +278,77 @@ test('writes from an unknown website are refused even with an admin cookie', asy
     assert.equal(res.status, 403);
     assert.equal((await list()).length, MENU.length);
 });
+
+const order = (change) => ({
+    key: randomBytes(12).toString('hex'), name: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay',
+    items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: 40, ...change
+});
+
+test('an order reaches the admin with the prices of the menu', async () => {
+    const res = await guest('POST', '/orders', order());
+    assert.equal(res.status, 201);
+    const { id, total } = await res.json();
+    assert.equal(total, 40);
+    await send('DELETE', '/delete/1'); // цэснээс хассан ч захиалгад нэр, үнэ үлдэнэ
+    db.close();
+    reopen();
+    const [{ createdAt, ...saved }] = await (await send('GET', '/orders')).json();
+    assert.ok(Math.abs(Date.now() - createdAt) < 60000);
+    assert.deepEqual(saved, {
+        id, customerName: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay', total: 40, status: 'new',
+        items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
+    });
+});
+
+test('sending the same order twice saves it once', async () => {
+    const body = order();
+    const ids = await Promise.all([1, 2].map(async () => (await (await guest('POST', '/orders', body)).json()).id));
+    assert.equal(ids[0], ids[1]);
+    assert.equal((await (await send('GET', '/orders')).json()).length, 1);
+});
+
+test('a wrong total, a missing dish or bad fields save nothing', async () => {
+    assert.equal((await guest('POST', '/orders', order({ total: 1 }))).status, 409);
+    assert.equal((await guest('POST', '/orders', order({ items: [{ id: 1, count: 4 }, { id: 999, count: 1 }] }))).status, 409);
+    const bad = [
+        { key: 'x' }, { key: undefined }, { name: ' ' }, { name: 'x'.repeat(101) }, { phone: 'abc' }, { phone: '12' },
+        { note: 'x'.repeat(501) }, { note: 5 }, { payment: 'cash' }, { items: [] }, { items: 'x' }, { items: [null] },
+        { items: [{ id: 1, count: 0 }] }, { items: [{ id: 1, count: 1.5 }] }, { items: [{ id: 1, count: 100 }] },
+        { items: [{ id: 1, count: 1 }, { id: 1, count: 1 }] }, { items: [{ id: '1', count: 1 }] }, { total: '40' }
+    ];
+    for (const change of bad) {
+        assert.equal((await guest('POST', '/orders', order(change))).status, 400, JSON.stringify(change).slice(0, 80));
+    }
+    assert.deepEqual(await (await send('GET', '/orders')).json(), []);
+});
+
+test('only an admin sees orders and numbers, and can change a status', async () => {
+    const { id } = await (await guest('POST', '/orders', order())).json();
+    for (const [client, status] of [[guest, 401], [request(await visitor()), 403]]) {
+        assert.equal((await client('GET', '/orders')).status, status);
+        assert.equal((await client('GET', '/stats')).status, status);
+        assert.equal((await client('PUT', `/orders/${id}`, { status: 'done' })).status, status);
+    }
+    assert.equal((await send('PUT', `/orders/${id}`, { status: 'eaten' })).status, 400);
+    assert.equal((await send('PUT', '/orders/99', { status: 'done' })).status, 404);
+    assert.equal((await send('PUT', `/orders/${id}`, { status: 'done' })).status, 200);
+    assert.equal((await (await send('GET', '/orders')).json())[0].status, 'done');
+});
+
+test('numbers leave out cancelled orders', async () => {
+    const stats = async () => (await send('GET', '/stats')).json();
+    assert.deepEqual(await stats(), { all: { orders: 0, revenue: 0 }, today: { orders: 0, revenue: 0 }, top: [] });
+    await guest('POST', '/orders', order());
+    const { id } = await (await guest('POST', '/orders', order({ items: [{ id: 3, count: 9 }], total: 180 }))).json();
+    await send('PUT', `/orders/${id}`, { status: 'cancelled' });
+    assert.deepEqual(await stats(), {
+        all: { orders: 1, revenue: 40 }, today: { orders: 1, revenue: 40 },
+        top: [{ name: 'Будаатай шөл', count: 2, revenue: 20 }, { name: 'Банштай шөл', count: 1, revenue: 20 }]
+    });
+});
+
+test('one address cannot flood the kitchen with orders', async () => {
+    const statuses = [];
+    for (let i = 0; i < 31; i++) statuses.push((await guest('POST', '/orders', order())).status);
+    assert.deepEqual([statuses[29], statuses[30]], [201, 429]);
+});

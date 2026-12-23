@@ -1,0 +1,21 @@
+import { useContext, useState } from "react";
+import { ShopContext } from "../context/shop-context";
+
+// Төлбөрийн хуудсуудын нийтлэг илгээлт. Амжилтгүй бол сагс хэвээр үлдэнэ.
+export default function usePlaceOrder(payment) {
+  const { placeOrder } = useContext(ShopContext);
+  const [state, setState] = useState({ saving: false, failure: "", order: null });
+
+  const send = async () => {
+    setState({ saving: true, failure: "", order: null });
+    try {
+      setState({ saving: false, failure: "", order: await placeOrder(payment) });
+    } catch (err) {
+      console.error(err);
+      const reason = err.response?.data?.message || "Холболтоо шалгаад дахин оролдоно уу.";
+      setState({ saving: false, failure: `Захиалга илгээгдсэнгүй, сагс хэвээр байна. ${reason}`, order: null });
+    }
+  };
+
+  return { ...state, send };
+}

@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { foodImageUrl, getFoods } from "../api";
+import { createOrder, foodImageUrl, getFoods } from "../api";
 import { PRODUCTS } from "../products";
 import { CART_KEY, clampCount, loadCart, parseCart, saveCart } from "./saved-cart";
+
+const newKey = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10).padEnd(8, "0")).join("");
 
 export const ShopContext = createContext(null);
 
@@ -11,6 +13,8 @@ export const ShopContextProvider = ({ children }) => {
   const [menuLoading, setMenuLoading] = useState(true); // зөвхөн анхны ачаалал
   const [cartItems, setCartItems] = useState(loadCart); // { хоолны id: тоо }
   const [someRemoved, setSomeRemoved] = useState(false);
+  const [contact, setContact] = useState(null); // { name, phone, note }. Хадгалахгүй, хуудас хаагдахад алга болно
+  const lastOrder = useRef({}); // тасарсан хүсэлтийг давтахад хоёр захиалга үүсгэхгүй
   const latestCart = useRef(cartItems);
   latestCart.current = cartItems;
 
@@ -54,7 +58,33 @@ export const ShopContextProvider = ({ children }) => {
     // Цэснээс хасагдсан хоол сагсанд тооцогдохгүй.
     const cartProducts = menu.filter((product) => cartItems[product.id] > 0);
 
+    const getTotalCartAmount = () =>
+      cartProducts.reduce((sum, product) => sum + cartItems[product.id] * product.price, 0);
+
+    const placeOrder = async (payment) => {
+      const content = {
+        ...contact,
+        payment,
+        items: cartProducts.map(({ id }) => ({ id, count: cartItems[id] })),
+        total: getTotalCartAmount(),
+      };
+      const text = JSON.stringify(content);
+      if (lastOrder.current.text !== text) lastOrder.current = { text, key: newKey() };
+      try {
+        const order = await createOrder({ ...content, key: lastOrder.current.key });
+        lastOrder.current = {};
+        setCartItems({});
+        return order;
+      } catch (err) {
+        if (err.response?.status === 409) await loadMenu(); // үнэ, цэс өөрчлөгдсөн
+        throw err;
+      }
+    };
+
     return {
+      contact,
+      setContact,
+      placeOrder,
       menu,
       loadMenu,
       menuLoading,
@@ -65,12 +95,10 @@ export const ShopContextProvider = ({ children }) => {
       addToCart: (itemId) => change(itemId, (count) => count + 1),
       removeFromCart: (itemId) => change(itemId, (count) => count - 1),
       updateCartItemCount: (newAmount, itemId) => change(itemId, () => newAmount),
-      getTotalCartAmount: () =>
-        cartProducts.reduce((sum, product) => sum + cartItems[product.id] * product.price, 0),
+      getTotalCartAmount,
       getTotalCartCount: () => cartProducts.reduce((sum, product) => sum + cartItems[product.id], 0),
-      checkout: () => setCartItems({}),
     };
-  }, [menu, loadMenu, menuLoading, someRemoved, cartItems]);
+  }, [menu, loadMenu, menuLoading, someRemoved, cartItems, contact]);
 
   return <ShopContext.Provider value={contextValue}>{children}</ShopContext.Provider>;
 };

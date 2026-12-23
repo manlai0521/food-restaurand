@@ -40,7 +40,7 @@ function validate({ number, name, expiry, cvc }) {
 }
 
 // Картын мэдээлэл зөвхөн энэ хуудасны санах ойд байна: хадгалахгүй, илгээхгүй.
-function CreditCardUi({ onConfirm }) {
+function CreditCardUi({ onConfirm, saving, failure }) {
   const [values, setValues] = useState(EMPTY);
   const [focused, setFocused] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -104,7 +104,10 @@ function CreditCardUi({ onConfirm }) {
             {field("expiry", "Дуусах хугацаа (MM/YY)", { inputMode: "numeric", autoComplete: "cc-exp" })}
             {field("cvc", "CVC", { inputMode: "numeric", autoComplete: "cc-csc" })}
           </Box>
-          <Button type="submit" variant="contained" size="large">Зөвшөөрөх</Button>
+          {failure && <Alert severity="error">{failure}</Alert>}
+          <Button type="submit" variant="contained" size="large" disabled={saving}>
+            {saving ? "Илгээж байна…" : "Зөвшөөрөх"}
+          </Button>
         </Stack>
       </Box>
     </Stack>

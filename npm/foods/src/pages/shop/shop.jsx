@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Container, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, Container, Paper, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ShopContext } from "../../context/shop-context";
+import { money } from "../../format";
 import FeaturedDish from "./featured-dish";
 import { Product } from "./product";
 
@@ -70,6 +71,25 @@ function Hero({ featured, onShowMenu }) {
   );
 }
 
+// Утсан дээр сагс үргэлж гарын дор байна. Компьютерт толгой хэсгийн сагс харагдаж байдаг.
+function CartBar() {
+  const { getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
+  const count = getTotalCartCount();
+  if (count === 0) return null;
+  return (
+    <Paper
+      elevation={8}
+      sx={{
+        display: { xs: "flex", md: "none" }, position: "sticky", bottom: 12, zIndex: "appBar", mt: 3, p: 1.5, pl: 2.5,
+        borderRadius: 999, border: 1, borderColor: "divider", alignItems: "center", justifyContent: "space-between", gap: 2,
+      }}
+    >
+      <Typography sx={{ fontWeight: 600 }}>{count} хоол, {money(getTotalCartAmount())}</Typography>
+      <Button component={RouterLink} to="/cart" variant="contained">Сагс руу</Button>
+    </Paper>
+  );
+}
+
 function Shop() {
   const [type, setType] = useState(ALL);
   const menuRef = useRef(null);
@@ -103,6 +123,7 @@ function Shop() {
         </Box>
         {menu.length === 0 && <Typography color="text.secondary">Цэсэнд одоогоор хоол алга.</Typography>}
       </Box>
+      <CartBar />
     </Container>
   );
 }

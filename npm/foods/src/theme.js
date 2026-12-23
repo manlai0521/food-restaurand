@@ -38,6 +38,7 @@ const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         "html, body, #root": { minHeight: "100%" },
+        html: { scrollBehavior: "auto" }, // Expo-гийн загварын "smooth"-ийг болиулна: шинэ хуудас шууд дээрээсээ эхэлнэ
         // Expo-гийн вэб загвар body, #root хоёрыг хэвтээ flex болгодог. Тэгвэл толгой хэсэг, хуудас хоёр зэрэгцэж,
         // хуудас дэлгэцээс гарна.
         "body, #root": { display: "block" },

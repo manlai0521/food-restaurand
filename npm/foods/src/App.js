@@ -7,13 +7,14 @@ import "@fontsource/golos-text/600.css";
 import theme from "./theme";
 import { AuthProvider } from "./context/auth-context";
 import { ShopContextProvider } from "./context/shop-context";
+import NotFound from "./ui/NotFound";
 import RequireAdmin from "./ui/RequireAdmin";
+import ScrollToTop from "./ui/ScrollToTop";
 import WaitForMenu from "./ui/WaitForMenu";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
 import Product12 from "./pages/shop/product12";
 import { Cart } from "./pages/cart/cart";
-import { Cart1 } from "./pages/cart/cart1";
 import { Option } from "./pages/option";
 import { Login } from "./pages/login/login";
 import Signup from "./pages/login/signup";
@@ -28,6 +29,7 @@ import Create from "./back/Create";
 import Feedback from "./back/Feedback";
 import Form from "./back/Form";
 import New from "./back/New";
+import Orders from "./back/Orders";
 import Piechart from "./back/Piechart";
 import Read from "./back/Read";
 import Update from "./back/Update";
@@ -39,6 +41,7 @@ function App() {
       <AuthProvider>
       <ShopContextProvider>
         <Router>
+          <ScrollToTop />
           <Navbar />
           <Routes>
             <Route path="/" element={<Shop />} />
@@ -65,10 +68,10 @@ function App() {
               <Route path="/read/:id" element={<Read />} />
               <Route path="/edit/:id" element={<Update />} />
               <Route path="/piechart" element={<Piechart />} />
-              <Route element={<WaitForMenu />}>
-                <Route path="/cart1" element={<Cart1 />} />
-              </Route>
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/cart1" element={<Navigate to="/orders" replace />} />
             </Route>
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Router>
       </ShopContextProvider>

@@ -1,22 +1,37 @@
 import React, { useContext } from "react";
-import { Box } from "@mui/material";
+import { Alert, Box, Button, Stack } from "@mui/material";
 import { ShopContext } from "../context/shop-context";
+import { money } from "../format";
+import usePlaceOrder from "../hooks/usePlaceOrder";
 import { EmptyCart } from "../pages/cart/cart-item";
+import { NeedsContact } from "../pages/option";
+import OrderDone from "../ui/OrderDone";
 import Page from "../ui/Page";
 import qrCode from "../assets/products/khanbank.png";
 
 function Qpay() {
   const { getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
-  const empty = getTotalCartCount() === 0;
+  const { order, saving, failure, send } = usePlaceOrder("qpay");
 
+  if (order) return <OrderDone order={order}>Төлбөр орсныг сайт өөрөө шалгадаггүй. Ажилтан шалгана.</OrderDone>;
+
+  const empty = getTotalCartCount() === 0;
   return (
-    <Page title="Qpay" intro={empty ? undefined : `Нийт төлбөр: ${getTotalCartAmount()}`} maxWidth="sm">
-      {empty ? <EmptyCart /> : (
-        <Box sx={{ bgcolor: "common.white", p: 3, borderRadius: 5, width: "100%", maxWidth: 328 }}>
-          <Box component="img" src={qrCode} alt="Qpay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />
-        </Box>
-      )}
-    </Page>
+    <NeedsContact>
+      <Page title="Qpay" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="sm">
+        {empty ? <EmptyCart /> : (
+          <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
+            <Box sx={{ bgcolor: "common.white", p: 3, borderRadius: 5, width: "100%", maxWidth: 328 }}>
+              <Box component="img" src={qrCode} alt="Qpay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />
+            </Box>
+            {failure && <Alert severity="error">{failure}</Alert>}
+            <Button variant="contained" size="large" onClick={send} disabled={saving}>
+              {saving ? "Илгээж байна…" : "Захиалга илгээх"}
+            </Button>
+          </Stack>
+        )}
+      </Page>
+    </NeedsContact>
   );
 }
 

@@ -7,6 +7,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { foodImageUrl } from "../../api";
 import useFoods from "../../hooks/useFoods";
 import { PRODUCTS } from "../../products";
+import { money } from "../../format";
 import FoodImage from "../../ui/FoodImage";
 import Page from "../../ui/Page";
 
@@ -45,7 +46,7 @@ function Product12() {
                 <TableRow key={food.id}>
                   <TableCell>{food.id}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{food.productName}</TableCell>
-                  <TableCell>{food.price}</TableCell>
+                  <TableCell>{money(food.price)}</TableCell>
                   <TableCell>{food.description}</TableCell>
                   <TableCell>
                     <FoodImage src={food.productImage} alt={food.productName} sx={{ width: 80, height: 60, borderRadius: "10px" }} />

@@ -44,7 +44,25 @@ export function openDatabase(file) {
             tokenHash TEXT PRIMARY KEY,
             userId INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
             expiresAt INTEGER NOT NULL
-        );`);
+        );
+        CREATE TABLE IF NOT EXISTS orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            requestKey TEXT NOT NULL UNIQUE,
+            createdAt INTEGER NOT NULL,
+            customerName TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            note TEXT NOT NULL,
+            payment TEXT NOT NULL,
+            total REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'done', 'cancelled'))
+        );
+        CREATE TABLE IF NOT EXISTS order_items (
+            orderId INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            price REAL NOT NULL,
+            count INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS order_items_order ON order_items (orderId);`);
         db.exec('COMMIT');
     } catch (err) {
         db.exec('ROLLBACK');
@@ -71,6 +89,34 @@ export function openDatabase(file) {
                                  JOIN users ON users.id = sessions.userId
                                  WHERE sessions.tokenHash = ? AND sessions.expiresAt > ?`),
         dropSession: db.prepare('DELETE FROM sessions WHERE tokenHash = ?'),
+        orderByKey: db.prepare('SELECT id, total FROM orders WHERE requestKey = ?'),
+        addOrder: db.prepare(`INSERT INTO orders (requestKey, createdAt, customerName, phone, note, payment, total)
+                              VALUES (:key, :createdAt, :name, :phone, :note, :payment, :total)`),
+        addOrderItem: db.prepare('INSERT INTO order_items (orderId, name, price, count) VALUES (?, ?, ?, ?)'),
+        // Шинэ захиалга хэзээ ч жагсаалтаас үлдэхгүй: эхэнд нь гарна
+        orders: db.prepare(`SELECT id, createdAt, customerName, phone, note, payment, total, status FROM orders
+                            ORDER BY status = 'new' DESC, id DESC LIMIT 200`),
+        orderItems: db.prepare('SELECT name, price, count FROM order_items WHERE orderId = ? ORDER BY rowid'),
+        setOrderStatus: db.prepare('UPDATE orders SET status = ? WHERE id = ?'),
+        totals: db.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue FROM orders
+                            WHERE status <> 'cancelled' AND createdAt >= ?`),
+        topFoods: db.prepare(`SELECT name, SUM(count) AS count, SUM(count * price) AS revenue FROM order_items
+                              JOIN orders ON orders.id = order_items.orderId
+                              WHERE orders.status <> 'cancelled'
+                              GROUP BY name ORDER BY count DESC, name LIMIT 10`),
+    };
+
+    // work() бүхэлдээ хадгалагдана, эсвэл юу ч хадгалагдахгүй
+    const transaction = (work) => {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+            const result = work();
+            db.exec('COMMIT');
+            return result;
+        } catch (err) {
+            db.exec('ROLLBACK');
+            throw err;
+        }
     };
 
     return {
@@ -93,6 +139,24 @@ export function openDatabase(file) {
         },
         sessionUser: (tokenHash) => statements.sessionUser.get(tokenHash, Date.now()),
         dropSession: (tokenHash) => { statements.dropSession.run(tokenHash); },
+        // order: { key, name, phone, note, payment, items: [{ id, count }] }. check(total, foods) алдаа шидвэл хадгалахгүй.
+        // Ижил key дахин ирвэл (сүлжээ тасарч дахин илгээсэн) өмнөх захиалгыг буцаана.
+        createOrder: ({ items, ...order }, check) => transaction(() => {
+            const existing = statements.orderByKey.get(order.key);
+            if (existing) return existing;
+            const foods = items.map(({ id, count }) => ({ food: statements.get.get(id), count }));
+            // Үнийг хөтчөөс авахгүй, мэдээллийн сангаас тооцно
+            const total = foods.reduce((sum, { food, count }) => sum + (food ? food.price * count : 0), 0);
+            check(total, foods);
+            const id = Number(statements.addOrder.run({ ...order, total, createdAt: Date.now() }).lastInsertRowid);
+            for (const { food, count } of foods) statements.addOrderItem.run(id, food.productName, food.price, count);
+            return { id, total };
+        }),
+        orders: () => statements.orders.all().map((order) => ({ ...order, items: statements.orderItems.all(order.id) })),
+        setOrderStatus: (id, status) => ({ affectedRows: Number(statements.setOrderStatus.run(status, id).changes) }),
+        stats: (since) => ({
+            all: statements.totals.get(0), today: statements.totals.get(since), top: statements.topFoods.all()
+        }),
         close: () => db.close(),
     };
 }

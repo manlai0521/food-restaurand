@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
 import { foodImageUrl, getFood } from "../api";
+import { money } from "../format";
 import FoodImage from "../ui/FoodImage";
 import Page from "../ui/Page";
 
@@ -74,7 +75,7 @@ export default function Read() {
             <Box sx={{ overflowWrap: "anywhere" }}>
               <Typography color="text.secondary">{food.productType}</Typography>
               <Typography variant="h2" component="h1" sx={{ my: 1 }}>{food.productName}</Typography>
-              <Typography variant="h3" component="p" color="secondary">Үнэ: {food.price}</Typography>
+              <Typography variant="h3" component="p" color="secondary">Үнэ: {money(food.price)}</Typography>
               {food.description && (
                 <>
                   <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Хоолны орц</Typography>

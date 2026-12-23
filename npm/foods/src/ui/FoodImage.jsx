@@ -3,7 +3,7 @@ import { Box } from "@mui/material";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
 
 // Зураггүй эсвэл ачаалагдаагүй үед хоосон рамк биш дүрс харуулна.
-export default function FoodImage({ src, alt, sx }) {
+export default function FoodImage({ src, alt, loading = "lazy", sx }) {
   const [failedSrc, setFailedSrc] = useState(null);
   const base = { width: "100%", display: "block", objectFit: "cover", bgcolor: "divider", ...sx };
   if (!src || failedSrc === src) {
@@ -13,5 +13,5 @@ export default function FoodImage({ src, alt, sx }) {
       </Box>
     );
   }
-  return <Box component="img" src={src} alt={alt} loading="lazy" onError={() => setFailedSrc(src)} sx={base} />;
+  return <Box component="img" src={src} alt={alt} loading={loading} onError={() => setFailedSrc(src)} sx={base} />;
 }

@@ -1,9 +1,9 @@
-import React, { useContext, useId, useState } from "react";
+import React, { useId, useState } from "react";
 import { Box, Button, Paper, Typography } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
-import { ShopContext } from "../../context/shop-context";
+import { money } from "../../format";
 import FoodImage from "../../ui/FoodImage";
 import { IngredientArt, parseIngredients } from "../../ui/ingredients";
+import { AddToCart } from "../../ui/Stepper";
 
 const PER_ROW = 3;
 const EASE = "cubic-bezier(.2, .9, .25, 1.12)";
@@ -21,11 +21,8 @@ function placeIngredients(names) {
 }
 
 export default function FeaturedDish({ dish }) {
-  const { addToCart, cartItems } = useContext(ShopContext);
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const count = cartItems[dish.id] || 0;
-  const label = count > 0 ? `Захиалах (${count})` : "Захиалах";
   const ingredients = placeIngredients(parseIngredients(dish.description));
 
   return (
@@ -39,6 +36,7 @@ export default function FeaturedDish({ dish }) {
         <FoodImage
           src={dish.productImage}
           alt={dish.productName}
+          loading="eager"
           sx={{
             height: "100%", objectPosition: "50% 68%", transformOrigin: "50% 100%",
             transform: open ? "translateY(17%)" : "none", transition: `transform .7s ${EASE}`,
@@ -92,7 +90,7 @@ export default function FeaturedDish({ dish }) {
       >
         <Box>
           <Typography variant="h3" component="h2">{dish.productName}</Typography>
-          <Typography color="text.secondary">Үнэ: {dish.price}</Typography>
+          <Typography color="text.secondary">{money(dish.price)}</Typography>
         </Box>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
           {ingredients.length > 0 && (
@@ -100,12 +98,7 @@ export default function FeaturedDish({ dish }) {
               {open ? "Орцыг нийлүүлэх" : "Орцыг салгах"}
             </Button>
           )}
-          <Button
-            variant="contained" color="secondary" startIcon={<AddIcon />}
-            aria-label={`${label}, ${dish.productName}`} onClick={() => addToCart(dish.id)}
-          >
-            {label}
-          </Button>
+          <AddToCart id={dish.id} name={dish.productName} />
         </Box>
       </Paper>
     </Box>

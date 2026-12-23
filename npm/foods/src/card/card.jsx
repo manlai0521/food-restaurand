@@ -1,36 +1,26 @@
-import React, { useContext, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
-import { Alert, Button, Stack } from "@mui/material";
+import React, { useContext } from "react";
 import { ShopContext } from "../context/shop-context";
+import { money } from "../format";
+import usePlaceOrder from "../hooks/usePlaceOrder";
 import { EmptyCart } from "../pages/cart/cart-item";
+import { NeedsContact } from "../pages/option";
+import OrderDone from "../ui/OrderDone";
 import Page from "../ui/Page";
 import CreditCardUi from "./CreditCardUi";
 
 function Card() {
-  const { checkout, getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
-  const [confirmed, setConfirmed] = useState(false);
+  const { getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
+  const { order, saving, failure, send } = usePlaceOrder("card");
 
-  const confirm = () => {
-    checkout();
-    setConfirmed(true);
-  };
-
-  if (confirmed) {
-    return (
-      <Page title="Захиалга баталгаажлаа" maxWidth="sm">
-        <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
-          <Alert severity="success">Туршилтын хуудас тул төлбөр аваагүй.</Alert>
-          <Button component={RouterLink} to="/" variant="contained">Цэс рүү буцах</Button>
-        </Stack>
-      </Page>
-    );
-  }
+  if (order) return <OrderDone order={order}>Туршилтын хуудас тул картаас төлбөр аваагүй.</OrderDone>;
 
   const empty = getTotalCartCount() === 0;
   return (
-    <Page title="Кредит карт" intro={empty ? undefined : `Нийт төлбөр: ${getTotalCartAmount()}`} maxWidth="md">
-      {empty ? <EmptyCart /> : <CreditCardUi onConfirm={confirm} />}
-    </Page>
+    <NeedsContact>
+      <Page title="Кредит карт" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="md">
+        {empty ? <EmptyCart /> : <CreditCardUi onConfirm={send} saving={saving} failure={failure} />}
+      </Page>
+    </NeedsContact>
   );
 }
 
