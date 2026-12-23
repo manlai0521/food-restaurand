@@ -8,6 +8,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { deleteFood, foodImageUrl } from "../api";
 import useFoods from "../hooks/useFoods";
 import { PRODUCTS } from "../products";
+import { money } from "../format";
 import FoodImage from "../ui/FoodImage";
 import Page from "../ui/Page";
 
@@ -45,7 +46,7 @@ function FoodTable({ foods, ...actions }) {
             <TableRow key={food.id} hover>
               <TableCell>{food.id}</TableCell>
               <TableCell sx={{ fontWeight: 600, overflowWrap: "anywhere", minWidth: 140 }}>{food.productName}</TableCell>
-              <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{food.price}</TableCell>
+              <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{money(food.price)}</TableCell>
               <TableCell sx={{ color: "text.secondary", overflowWrap: "anywhere", minWidth: 180 }}>{food.description}</TableCell>
               <TableCell>
                 <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 64, height: 64, borderRadius: 2 }} />
@@ -72,7 +73,7 @@ function FoodCards({ foods, ...actions }) {
             <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 88, height: 88, flexShrink: 0, borderRadius: 3 }} />
             <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
               <Typography variant="h6" component="h2">{food.productName}</Typography>
-              <Typography>Үнэ: {food.price}</Typography>
+              <Typography>Үнэ: {money(food.price)}</Typography>
               <Typography variant="body2" color="text.secondary">ID {food.id}, {food.productType}</Typography>
             </Box>
           </Stack>

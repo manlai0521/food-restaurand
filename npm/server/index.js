@@ -5,7 +5,8 @@ const {
     HOST = "127.0.0.1",
     PORT = 8081,
     CORS_ORIGIN,
-    COOKIE_SECURE
+    COOKIE_SECURE,
+    TRUST_PROXY
 } = process.env;
 
 const corsOrigins = CORS_ORIGIN
@@ -13,6 +14,8 @@ const corsOrigins = CORS_ORIGIN
     : undefined;
 
 // Сайт HTTPS дээр гарвал COOKIE_SECURE=true болгоно
-createApp(openDatabase(DB_FILE), { corsOrigins, secureCookie: COOKIE_SECURE === 'true' }).listen(PORT, HOST, () => {
+createApp(openDatabase(DB_FILE), {
+    corsOrigins, secureCookie: COOKIE_SECURE === 'true', trustProxy: Number(TRUST_PROXY) || false
+}).listen(PORT, HOST, () => {
     console.log(`Server: http://${HOST}:${PORT}`)
 })

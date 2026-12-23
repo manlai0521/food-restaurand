@@ -11,7 +11,6 @@ import { ShopContext } from "../context/shop-context";
 
 const LINKS = [
   { to: "/", label: "Хоолны цэс", end: true },
-  { to: "/choose", label: "Хэрэглэгч" },
   { to: "/feedback", label: "Санал хүсэлт" },
 ];
 
@@ -21,7 +20,7 @@ export const Navbar = () => {
   const count = getTotalCartCount();
   const { user, logout } = useAuth();
   const close = () => setOpen(false);
-  const links = user?.role === "admin" ? [...LINKS, { to: "/adminb", label: "Админ" }] : LINKS;
+  const links = user?.role === "admin" ? [...LINKS, { to: "/orders", label: "Захиалгууд" }, { to: "/adminb", label: "Админ" }] : LINKS;
   const handleLogout = async () => {
     close();
     try {

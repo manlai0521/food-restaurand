@@ -1,13 +1,11 @@
-import React, { useContext } from "react";
-import { Box, Button, Card, Typography } from "@mui/material";
+import React from "react";
+import { Box, Card, Typography } from "@mui/material";
 import FoodImage from "../../ui/FoodImage";
-import { ShopContext } from "../../context/shop-context";
+import { AddToCart } from "../../ui/Stepper";
+import { money } from "../../format";
 
 export const Product = ({ data }) => {
   const { id, productName, productType, price, description, productImage } = data;
-  const { addToCart, cartItems } = useContext(ShopContext);
-  const count = cartItems[id] || 0;
-  const label = count > 0 ? `Захиалах (${count})` : "Захиалах";
 
   return (
     <Card component="article" sx={{ height: "100%", minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -18,15 +16,10 @@ export const Product = ({ data }) => {
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Орц: {description}</Typography>
         )}
         <Box sx={{ mt: "auto", pt: 2, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "baseline" }}>
-          <Typography sx={{ fontWeight: 600 }}>Үнэ: {price}</Typography>
+          <Typography sx={{ fontWeight: 600 }}>{money(price)}</Typography>
           <Typography variant="body2" color="text.secondary">{productType}</Typography>
         </Box>
-        <Button
-          variant="contained" color="secondary" fullWidth sx={{ mt: 2 }}
-          aria-label={`${label}, ${productName}`} onClick={() => addToCart(id)}
-        >
-          {label}
-        </Button>
+        <AddToCart id={id} name={productName} sx={{ mt: 2 }} />
       </Box>
     </Card>
   );

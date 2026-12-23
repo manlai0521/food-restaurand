@@ -1,20 +1,20 @@
-import product1 from "./assets/products/1.png";
-import product2 from "./assets/products/2.png";
-import product3 from "./assets/products/3.png";
-import product4 from "./assets/products/4.png";
-import product5 from "./assets/products/5.png";
-import product6 from "./assets/products/6.png";
-import product11 from "./assets/products/11.png";
-import product22 from "./assets/products/22.png";
-import product33 from "./assets/products/33.png";
-import product44 from "./assets/products/44.png";
-import product55 from "./assets/products/55.png";
-import product66 from "./assets/products/66.png";
-import product12 from "./assets/products/12.png";
-import product13 from "./assets/products/13.png";
-import product14 from "./assets/products/14.png";
-import product15 from "./assets/products/15.png";
-import product16 from "./assets/products/16.png";
+import product1 from "./assets/products/1.webp";
+import product2 from "./assets/products/2.webp";
+import product3 from "./assets/products/3.webp";
+import product4 from "./assets/products/4.webp";
+import product5 from "./assets/products/5.webp";
+import product6 from "./assets/products/6.webp";
+import product11 from "./assets/products/11.webp";
+import product22 from "./assets/products/22.webp";
+import product33 from "./assets/products/33.webp";
+import product44 from "./assets/products/44.webp";
+import product55 from "./assets/products/55.webp";
+import product66 from "./assets/products/66.webp";
+import product12 from "./assets/products/12.webp";
+import product13 from "./assets/products/13.webp";
+import product14 from "./assets/products/14.webp";
+import product15 from "./assets/products/15.webp";
+import product16 from "./assets/products/16.webp";
  
 
 

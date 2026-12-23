@@ -3,10 +3,12 @@ import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import UploadIcon from "@mui/icons-material/Upload";
 import { FOOD_TYPES, foodImageUrl } from "../api";
+import shrinkImage from "../shrink-image";
 import FoodImage from "../ui/FoodImage";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 const EMPTY = { name: "", price: "", description: "", type: FOOD_TYPES[0], image: "" };
 
 function validate({ name, price, type }) {
@@ -49,13 +51,16 @@ export default function FoodForm({ initial = EMPTY, submitLabel, onSubmit }) {
       setErrors((prev) => ({ ...prev, image: "PNG, JPG эсвэл WebP зураг сонгоно уу." }));
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setErrors((prev) => ({ ...prev, image: "Зураг 5 МБ-аас том байна. Багасгаад эсвэл өөр зураг сонгоно уу." }));
+    const tooBig = () => setErrors((prev) => ({ ...prev, image: "Зураг хэт том байна. Багасгаад эсвэл өөр зураг сонгоно уу." }));
+    if (file.size > MAX_ORIGINAL_BYTES) {
+      tooBig();
       return;
     }
     setReading(true);
     try {
-      setField("image", await readAsDataUrl(file));
+      const ready = await shrinkImage(file);
+      if (ready.size > MAX_IMAGE_BYTES) tooBig();
+      else setField("image", await readAsDataUrl(ready));
     } catch (err) {
       console.error(err);
       setErrors((prev) => ({ ...prev, image: "Зургийг уншиж чадсангүй. Өөр зураг сонгоно уу." }));
@@ -98,13 +103,14 @@ export default function FoodForm({ initial = EMPTY, submitLabel, onSubmit }) {
           error={Boolean(errors.name)} helperText={errors.name}
         />
         <TextField
-          label="Үнэ" name="price" type="number" required disabled={saving}
+          label="Үнэ (₮)" name="price" type="number" required disabled={saving}
           value={values.price} onChange={handleInput}
           error={Boolean(errors.price)} helperText={errors.price}
           slotProps={{ htmlInput: { min: 0, step: "any", inputMode: "decimal" } }}
         />
         <TextField
           label="Хоолны орц" name="description" multiline minRows={3} disabled={saving}
+          helperText="Таслалаар тусгаарлана. Жишээ нь: Сонгино, үхрийн мах"
           value={values.description} onChange={handleInput}
         />
         <TextField
@@ -131,13 +137,13 @@ export default function FoodForm({ initial = EMPTY, submitLabel, onSubmit }) {
           fullWidth variant="outlined" color="secondary" startIcon={<UploadIcon />} sx={{ mt: 2 }}
           disabled={saving || reading} onClick={() => fileInput.current.click()}
         >
-          {values.image ? "Зураг солих" : "Зураг сонгох"}
+          {reading ? "Бэлдэж байна…" : values.image ? "Зураг солих" : "Зураг сонгох"}
         </Button>
         <Typography
           variant="body2" role={errors.image ? "alert" : undefined}
           color={errors.image ? "error" : "text.secondary"} sx={{ mt: 1 }}
         >
-          {errors.image || "PNG, JPG эсвэл WebP, 5 МБ хүртэл."}
+          {errors.image || "PNG, JPG эсвэл WebP. Том зургийг өөрөө багасгана."}
         </Typography>
       </Box>
 

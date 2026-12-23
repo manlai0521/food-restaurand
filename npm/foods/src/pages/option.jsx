@@ -1,39 +1,108 @@
-import React, { useContext } from "react";
-import { Link as RouterLink } from "react-router-dom";
-import { Box, Card, CardActionArea, Typography } from "@mui/material";
-import QrCode2Icon from "@mui/icons-material/QrCode2";
-import CreditCardIcon from "@mui/icons-material/CreditCard";
+import React, { useContext, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import {
+  Box, Button, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
+} from "@mui/material";
+import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
+import { money } from "../format";
 import Page from "../ui/Page";
 import { EmptyCart } from "./cart/cart-item";
 
 const CHOICES = [
-  { to: "/qpay", label: "Qpay", hint: "QR код уншуулах", Icon: QrCode2Icon },
-  { to: "/card", label: "Карт", hint: "Картын мэдээлэл оруулах", Icon: CreditCardIcon },
+  { value: "qpay", label: "Qpay", hint: "QR код уншуулах" },
+  { value: "card", label: "Карт", hint: "Туршилтын хуудас, төлбөр авахгүй" },
 ];
+// npm/server/app.js дахь parseOrder-той ижил дүрэм.
+const PHONE = /^\+?[\d\s-]{8,20}$/;
+
+function validate({ name, phone }) {
+  const errors = {};
+  if (!name.trim()) errors.name = "Нэрээ оруулна уу.";
+  if (!PHONE.test(phone.trim())) errors.phone = "Утасны дугаараа 8 оронтой оруулна уу.";
+  return errors;
+}
+
+// Захиалагчийн мэдээлэлгүйгээр төлбөрийн хуудас руу шууд орохыг хаана.
+export function NeedsContact({ children }) {
+  const { contact, getTotalCartCount } = useContext(ShopContext);
+  return contact || getTotalCartCount() === 0 ? children : <Navigate to="/option" replace />;
+}
 
 export const Option = () => {
-  const { getTotalCartAmount, getTotalCartCount } = useContext(ShopContext);
+  const { getTotalCartAmount, getTotalCartCount, contact, setContact } = useContext(ShopContext);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [values, setValues] = useState(contact || { name: user?.name || "", phone: "", note: "" });
+  const [payment, setPayment] = useState("qpay");
+  const [errors, setErrors] = useState({});
   const empty = getTotalCartCount() === 0;
+
+  const handleInput = ({ target }) => {
+    setValues((prev) => ({ ...prev, [target.name]: target.value }));
+    setErrors((prev) => ({ ...prev, [target.name]: undefined }));
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const found = validate(values);
+    const firstInvalid = ["name", "phone"].find((name) => found[name]);
+    setErrors(found);
+    if (firstInvalid) {
+      event.currentTarget.elements.namedItem(firstInvalid).focus();
+      return;
+    }
+    setContact({ name: values.name.trim(), phone: values.phone.trim(), note: values.note.trim() });
+    navigate(`/${payment}`);
+  };
 
   return (
     <Page
-      title="Төлбөрийн төрлөө сонгоно уу?"
-      intro={empty ? undefined : `Нийт төлбөр: ${getTotalCartAmount()}`}
-      maxWidth="md"
+      title="Захиалга баталгаажуулах"
+      intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`}
+      maxWidth="sm"
     >
       {empty ? <EmptyCart /> : (
-        <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
-          {CHOICES.map(({ to, label, hint, Icon }) => (
-            <Card key={to} sx={{ border: 1, borderColor: "divider" }}>
-              <CardActionArea component={RouterLink} to={to} sx={{ p: { xs: 3, md: 5 }, height: "100%" }}>
-                <Icon color="secondary" sx={{ fontSize: 56, mb: 2 }} />
-                <Typography variant="h3" component="h2">{label}</Typography>
-                <Typography color="text.secondary" sx={{ mt: 1 }}>{hint}</Typography>
-              </CardActionArea>
-            </Card>
-          ))}
-        </Box>
+        <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
+          <TextField
+            label="Нэр" name="name" autoComplete="name" value={values.name} onChange={handleInput}
+            error={Boolean(errors.name)} helperText={errors.name} slotProps={{ htmlInput: { maxLength: 100 } }}
+          />
+          <TextField
+            label="Утасны дугаар" name="phone" type="tel" autoComplete="tel" value={values.phone} onChange={handleInput}
+            error={Boolean(errors.phone)} helperText={errors.phone || "Захиалгын талаар холбогдоход хэрэглэнэ."}
+            slotProps={{ htmlInput: { maxLength: 20 } }}
+          />
+          <TextField
+            label="Тэмдэглэл" name="note" multiline minRows={2} value={values.note} onChange={handleInput}
+            helperText="Заавал биш. Жишээ нь ширээний дугаар, хаяг."
+            slotProps={{ htmlInput: { maxLength: 500 } }}
+          />
+          <FormControl>
+            <FormLabel id="payment-label" color="secondary" sx={{ mb: 1.5 }}>Төлбөрийн төрөл</FormLabel>
+            <RadioGroup
+              aria-labelledby="payment-label" value={payment} onChange={(event) => setPayment(event.target.value)}
+              sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}
+            >
+              {CHOICES.map(({ value, label, hint }) => (
+                <FormControlLabel
+                  key={value} value={value} control={<Radio color="secondary" />}
+                  label={(
+                    <Box>
+                      <Typography component="span" sx={{ display: "block", fontWeight: 600 }}>{label}</Typography>
+                      <Typography component="span" variant="body2" color="text.secondary">{hint}</Typography>
+                    </Box>
+                  )}
+                  sx={{
+                    m: 0, p: 1.5, border: 1, borderRadius: 3, bgcolor: "background.paper",
+                    borderColor: payment === value ? "secondary.main" : "divider",
+                  }}
+                />
+              ))}
+            </RadioGroup>
+          </FormControl>
+          <Button type="submit" variant="contained" size="large">Үргэлжлүүлэх</Button>
+        </Stack>
       )}
     </Page>
   );
