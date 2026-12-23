@@ -1,0 +1,12 @@
+{
+  "name": "browser-test",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning test.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

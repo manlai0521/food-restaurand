@@ -46,3 +46,28 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+
+  # Жинхэнэ Chrome дээр утас, компьютерын өргөнөөр захиалга өгч, админаар шалгана.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: npm/server
+      - run: npm ci
+        working-directory: npm/browser-test
+      - run: npm ci
+        working-directory: npm/foods
+      - run: env -u CI EXPO_OFFLINE=1 npx expo export:web
+        working-directory: npm/foods
+      - run: npm test
+        working-directory: npm/browser-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: npm/browser-test/shots
+          retention-days: 7
