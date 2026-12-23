@@ -32,6 +32,11 @@ export function openDatabase(file) {
             const insert = db.prepare(insertSql);
             for (const food of MENU) insert.run(food);
         }
+        // Хуучин санд энэ багана байхгүй. 0: түр дууссан, цэсэнд харагдах ч захиалж болохгүй
+        const columns = db.prepare('PRAGMA table_info(food)').all();
+        if (!columns.some(({ name }) => name === 'available')) {
+            db.exec('ALTER TABLE food ADD COLUMN available INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1))');
+        }
         // role: 'admin' эрхийг зөвхөн create-admin.js өгнө, сайтаас бүртгүүлэгч 'visitor' байна
         db.exec(`CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,6 +80,7 @@ export function openDatabase(file) {
         insert: db.prepare(insertSql),
         update: db.prepare(`UPDATE food SET productName = :name, price = :price, description = :description,
                             productType = :type, productImage = :image WHERE id = :id`),
+        setAvailable: db.prepare('UPDATE food SET available = ? WHERE id = ?'),
         remove: db.prepare('DELETE FROM food WHERE id = ?'),
         findUser: db.prepare('SELECT * FROM users WHERE email = ?'),
         addVisitor: db.prepare(`INSERT INTO users (name, email, passwordHash, role)
@@ -98,8 +104,9 @@ export function openDatabase(file) {
                             ORDER BY status = 'new' DESC, id DESC LIMIT 200`),
         orderItems: db.prepare('SELECT name, price, count FROM order_items WHERE orderId = ? ORDER BY rowid'),
         setOrderStatus: db.prepare('UPDATE orders SET status = ? WHERE id = ?'),
+        waiting: db.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS latest FROM orders WHERE status = 'new'"),
         totals: db.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue FROM orders
-                            WHERE status <> 'cancelled' AND createdAt >= ?`),
+                            WHERE status <> 'cancelled' AND createdAt >= ? AND createdAt < ?`),
         topFoods: db.prepare(`SELECT name, SUM(count) AS count, SUM(count * price) AS revenue FROM order_items
                               JOIN orders ON orders.id = order_items.orderId
                               WHERE orders.status <> 'cancelled'
@@ -125,6 +132,7 @@ export function openDatabase(file) {
         // food: { name, price, description, type, image }
         create: (food) => ({ affectedRows: 1, insertId: Number(statements.insert.run(food).lastInsertRowid) }),
         update: (id, food) => ({ affectedRows: Number(statements.update.run({ ...food, id }).changes) }),
+        setAvailable: (id, available) => ({ affectedRows: Number(statements.setAvailable.run(available ? 1 : 0, id).changes) }),
         remove: (id) => ({ affectedRows: Number(statements.remove.run(id).changes) }),
         findUser: (email) => statements.findUser.get(email),
         // false: имэйл аль хэдийн бүртгэлтэй
@@ -154,9 +162,16 @@ export function openDatabase(file) {
         }),
         orders: () => statements.orders.all().map((order) => ({ ...order, items: statements.orderItems.all(order.id) })),
         setOrderStatus: (id, status) => ({ affectedRows: Number(statements.setOrderStatus.run(status, id).changes) }),
-        stats: (since) => ({
-            all: statements.totals.get(0), today: statements.totals.get(since), top: statements.topFoods.all()
-        }),
+        waiting: () => statements.waiting.get(),
+        // dayStarts: өдөр бүрийн эхлэл, хамгийн сүүлийнх нь өнөөдөр
+        stats: (dayStarts) => {
+            const days = dayStarts.map((start, i) => ({
+                start, ...statements.totals.get(start, dayStarts[i + 1] ?? Number.MAX_SAFE_INTEGER)
+            }));
+            return {
+                all: statements.totals.get(0, Number.MAX_SAFE_INTEGER), today: days.at(-1), days, top: statements.topFoods.all()
+            };
+        },
         close: () => db.close(),
     };
 }

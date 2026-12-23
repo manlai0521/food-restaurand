@@ -1,24 +1,42 @@
 import React, { useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Skeleton, Stack,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography, useMediaQuery,
+  Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, MenuItem, Skeleton,
+  Snackbar, Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, useMediaQuery,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import { deleteFood, foodImageUrl } from "../api";
+import { deleteFood, FOOD_TYPES, foodImageUrl, setFoodAvailable } from "../api";
 import useFoods from "../hooks/useFoods";
 import { PRODUCTS } from "../products";
 import { money } from "../format";
 import FoodImage from "../ui/FoodImage";
 import Page from "../ui/Page";
 
-const COLUMNS = ["ID", "Хоолны нэр", "Үнэ", "Хоолны орц", "Зураг", "Хоолны төрөл", "Үйлдэл"];
+const COLUMNS = ["ID", "Хоолны нэр", "Үнэ", "Хоолны орц", "Зураг", "Хоолны төрөл", "Захиалж болно", "Үйлдэл"];
 
 const AddButton = () => (
   <Button component={RouterLink} to="/create" variant="contained" startIcon={<AddIcon />} sx={{ flexShrink: 0 }}>
     Хоол нэмэх
   </Button>
 );
+
+const ALL = "Бүгд";
+
+function AvailableSwitch({ food, disabled, onAvailable, label }) {
+  const [busy, setBusy] = useState(false);
+  const change = async (event) => {
+    setBusy(true);
+    await onAvailable(food, event.target.checked);
+    setBusy(false);
+  };
+  const control = (
+    <Switch
+      color="secondary" checked={food.available !== 0} disabled={disabled || busy} onChange={change}
+      slotProps={{ input: { "aria-label": `Захиалж болно: ${food.productName}` } }}
+    />
+  );
+  return label ? <FormControlLabel control={control} label={food.available !== 0 ? "Захиалж болно" : "Дууссан"} /> : control;
+}
 
 function RowActions({ food, disabled, onDelete }) {
   const name = food.productName;
@@ -52,6 +70,7 @@ function FoodTable({ foods, ...actions }) {
                 <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 64, height: 64, borderRadius: 2 }} />
               </TableCell>
               <TableCell>{food.productType}</TableCell>
+              <TableCell><AvailableSwitch food={food} {...actions} /></TableCell>
               <TableCell><RowActions food={food} {...actions} /></TableCell>
             </TableRow>
           ))}
@@ -82,7 +101,10 @@ function FoodCards({ foods, ...actions }) {
               Хоолны орц: {food.description}
             </Typography>
           )}
-          <Box sx={{ mt: 1 }}><RowActions food={food} {...actions} /></Box>
+          <Box sx={{ mt: 1 }}>
+            <AvailableSwitch food={food} label {...actions} />
+            <RowActions food={food} {...actions} />
+          </Box>
         </Card>
       ))}
     </Box>
@@ -132,9 +154,19 @@ export default function Form() {
   const wide = useMediaQuery((theme) => theme.breakpoints.up("lg"), { noSsr: true });
   const [toDelete, setToDelete] = useState(null);
   const [retrying, setRetrying] = useState(false);
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState(ALL);
+  const { state } = useLocation(); // хоол нэмсэн, зассан хуудаснаас ирсэн мэдэгдэл
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState(state?.message ? { severity: "success", text: state.message } : null);
+  const [noticeOpen, setNoticeOpen] = useState(Boolean(state?.message));
+  const notify = (severity, text) => { setNotice({ severity, text }); setNoticeOpen(true); };
 
   const offline = status === "error";
   const rows = offline ? PRODUCTS : foods;
+  const text = search.trim().toLowerCase();
+  const visible = rows.filter((food) => (type === ALL || food.productType === type)
+    && `${food.productName} ${food.description}`.toLowerCase().includes(text));
   const FoodList = wide ? FoodTable : FoodCards;
 
   const handleRetry = async () => {
@@ -143,8 +175,24 @@ export default function Form() {
     setRetrying(false);
   };
   const handleDeleted = () => {
+    notify("success", `«${toDelete.productName}» устлаа`);
     setToDelete(null);
     reload();
+  };
+  const handleAvailable = async (food, available) => {
+    try {
+      await setFoodAvailable(food.id, available);
+      notify("success", available ? `«${food.productName}» дахин захиалж болно` : `«${food.productName}» дууссан гэж харагдана`);
+    } catch (err) {
+      console.error(err);
+      notify("error", err.response?.data?.message || "Төлөвийг сольж чадсангүй. Дахин оролдоно уу.");
+    }
+    await reload();
+  };
+  const closeNotice = (event, reason) => {
+    if (reason === "clickaway") return;
+    setNoticeOpen(false);
+    if (state?.message) navigate("/form", { replace: true, state: null }); // дахин ачаалахад давтагдахгүй
   };
 
   return (
@@ -169,7 +217,19 @@ export default function Form() {
           <AddButton />
         </Card>
       )}
-      {rows.length > 0 && <FoodList foods={rows} disabled={offline} onDelete={setToDelete} />}
+      {rows.length > 0 && (
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 3, maxWidth: { sm: 640 } }}>
+          <TextField size="small" type="search" label="Хоол хайх" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <TextField size="small" select label="Төрөл" value={type} onChange={(event) => setType(event.target.value)} sx={{ width: { sm: 220 }, flexShrink: 0 }}>
+            {[ALL, ...FOOD_TYPES].map((name) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+          </TextField>
+        </Stack>
+      )}
+      {rows.length > 0 && visible.length === 0 && <Typography color="text.secondary">Хайлтад тохирох хоол алга.</Typography>}
+      {visible.length > 0 && <FoodList foods={visible} disabled={offline} onDelete={setToDelete} onAvailable={handleAvailable} />}
+      <Snackbar open={noticeOpen} autoHideDuration={5000} onClose={closeNotice}>
+        {notice && <Alert severity={notice.severity} variant="filled" onClose={closeNotice} closeText="Хаах">{notice.text}</Alert>}
+      </Snackbar>
       {toDelete && <DeleteDialog food={toDelete} onClose={() => setToDelete(null)} onDeleted={handleDeleted} />}
     </Page>
   );

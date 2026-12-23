@@ -239,6 +239,12 @@ app.put('/update/:id', adminWrite, route(async (req) => {
     return writeWithImage(req.body?.image, (image) => requireRow(db.update(id, { ...food, image })));
 }));
 
+app.put('/available/:id', requireAdmin, smallJson, route(async (req) => {
+    const id = parseId(req.params.id);
+    if (typeof req.body?.available !== 'boolean') throw httpError(400, "Төлөв буруу байна");
+    return requireRow(db.setAvailable(id, req.body.available));
+}));
+
 app.delete('/delete/:id', requireAdmin, route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
 
 //Захиалга. Илгээх нь нээлттэй, харах, төлөв солих нь зөвхөн админд.
@@ -248,7 +254,7 @@ app.post('/orders', smallJson, route(async (req, res) => {
     const { order, total: shownTotal } = parseOrder(req.body);
     if (orderByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
     const saved = db.createOrder(order, (total, foods) => {
-        if (foods.some(({ food }) => !food) || Math.abs(total - shownTotal) > 0.005) {
+        if (foods.some(({ food }) => !food?.available) || Math.abs(total - shownTotal) > 0.005) {
             throw httpError(409, "Цэс өөрчлөгдсөн байна. Сагсаа шалгаад дахин илгээнэ үү");
         }
     });
@@ -259,6 +265,8 @@ app.post('/orders', smallJson, route(async (req, res) => {
 
 app.get('/orders', requireAdmin, route(async () => db.orders()));
 
+app.get('/orders/waiting', requireAdmin, route(async () => db.waiting()));
+
 app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
     const id = parseId(req.params.id);
     const status = req.body?.status;
@@ -268,7 +276,12 @@ app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
     return result;
 }));
 
-app.get('/stats', requireAdmin, route(async () => db.stats(new Date().setHours(0, 0, 0, 0))));
+app.get('/stats', requireAdmin, route(async () => {
+    const now = new Date();
+    return db.stats([6, 5, 4, 3, 2, 1, 0].map((ago) => (
+        new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago).getTime()
+    )));
+}));
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

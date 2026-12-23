@@ -6,6 +6,14 @@ export const API_URL = "http://localhost:8081";
 
 const api = axios.create({ baseURL: API_URL, timeout: 8000, withCredentials: true });
 
+// Нэвтрэлтийн хугацаа дуусвал (401) auth-context мэдэж, нэвтрэх хуудас руу илгээнэ.
+let signedOut = () => {};
+export const onSignedOut = (listener) => { signedOut = listener; };
+api.interceptors.response.use(undefined, (err) => {
+  if (err.response?.status === 401 && err.config?.url !== "/login") signedOut();
+  return Promise.reject(err);
+});
+
 export const FOOD_TYPES = ["1-р хоол", "2-р хоол", "Уух зүйлс"];
 
 export async function getFoods() {
@@ -28,6 +36,8 @@ export const createOrder = async (order) => (await api.post("/orders", order)).d
 export const getOrders = async () => (await api.get("/orders")).data;
 export const setOrderStatus = (id, status) => api.put(`/orders/${id}`, { status });
 export const getStats = async () => (await api.get("/stats")).data;
+export const setFoodAvailable = (id, available) => api.put(`/available/${id}`, { available });
+export const getWaiting = async () => (await api.get("/orders/waiting")).data; // { count, latest }
 export const signup = (values) => api.post("/signup", values);
 export const login = async (values) => (await api.post("/login", values)).data;
 export const logout = () => api.post("/logout");

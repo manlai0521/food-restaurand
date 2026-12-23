@@ -19,6 +19,10 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    api.onSignedOut(() => setState((prev) => (prev.user ? { status: "ready", user: null, expired: true } : prev)));
+    return () => api.onSignedOut(() => {});
+  }, []);
 
   const value = useMemo(() => ({
     ...state,

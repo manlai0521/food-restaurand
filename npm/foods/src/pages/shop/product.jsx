@@ -1,15 +1,15 @@
 import React from "react";
-import { Box, Card, Typography } from "@mui/material";
+import { Box, Button, Card, Typography } from "@mui/material";
 import FoodImage from "../../ui/FoodImage";
 import { AddToCart } from "../../ui/Stepper";
 import { money } from "../../format";
 
 export const Product = ({ data }) => {
-  const { id, productName, productType, price, description, productImage } = data;
+  const { id, productName, productType, price, description, productImage, soldOut } = data;
 
   return (
     <Card component="article" sx={{ height: "100%", minWidth: 0, display: "flex", flexDirection: "column" }}>
-      <FoodImage src={productImage} alt={productName} sx={{ aspectRatio: "4 / 3" }} />
+      <FoodImage src={productImage} alt={productName} sx={{ aspectRatio: "4 / 3", ...(soldOut && { filter: "grayscale(1)", opacity: 0.55 }) }} />
       <Box sx={{ p: 2.5, flexGrow: 1, display: "flex", flexDirection: "column", overflowWrap: "anywhere" }}>
         <Typography variant="h6" component="h3">{productName}</Typography>
         {description && (
@@ -19,7 +19,9 @@ export const Product = ({ data }) => {
           <Typography sx={{ fontWeight: 600 }}>{money(price)}</Typography>
           <Typography variant="body2" color="text.secondary">{productType}</Typography>
         </Box>
-        <AddToCart id={id} name={productName} sx={{ mt: 2 }} />
+        {soldOut
+          ? <Button disabled variant="outlined" sx={{ mt: 2 }} aria-label={`Дууссан, ${productName}`}>Дууссан</Button>
+          : <AddToCart id={id} name={productName} sx={{ mt: 2 }} />}
       </Box>
     </Card>
   );

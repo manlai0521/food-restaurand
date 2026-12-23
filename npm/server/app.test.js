@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from './app.js';
 import { hashPassword, hashToken } from './auth.js';
 import { openDatabase } from './db.js';
@@ -72,14 +73,14 @@ test('a new database is filled with the menu', async () => {
     assert.equal(rows.length, MENU.length);
     assert.deepEqual(rows[0], {
         id: 1, productName: 'Будаатай шөл', price: 10, description: 'Сонгино, үхрийн мах, халуун ногоо',
-        productType: '1-р хоол', productImage: 'menu/1.png'
+        productType: '1-р хоол', productImage: 'menu/1.png', available: 1
     });
 });
 
 test('add, read, update and delete survive a restart', async () => {
     const { insertId } = await (await send('POST', '/food', food)).json();
     const read = async () => (await send('GET', `/read/${insertId}`)).json();
-    const expected = { id: insertId, productName: 'Цуйван', price: 12000, description: 'Амттай', productType: '2-р хоол', productImage: '' };
+    const expected = { id: insertId, productName: 'Цуйван', price: 12000, description: 'Амттай', productType: '2-р хоол', productImage: '', available: 1 };
     assert.deepEqual(await read(), [expected]);
 
     assert.equal((await send('PUT', `/update/${insertId}`, { ...food, name: "Бууз'); DROP TABLE food;--", type: '1-р хоол' })).status, 200);
@@ -327,6 +328,8 @@ test('only an admin sees orders and numbers, and can change a status', async () 
     for (const [client, status] of [[guest, 401], [request(await visitor()), 403]]) {
         assert.equal((await client('GET', '/orders')).status, status);
         assert.equal((await client('GET', '/stats')).status, status);
+        assert.equal((await client('GET', '/orders/waiting')).status, status);
+        assert.equal((await client('PUT', '/available/1', { available: false })).status, status);
         assert.equal((await client('PUT', `/orders/${id}`, { status: 'done' })).status, status);
     }
     assert.equal((await send('PUT', `/orders/${id}`, { status: 'eaten' })).status, 400);
@@ -336,7 +339,12 @@ test('only an admin sees orders and numbers, and can change a status', async () 
 });
 
 test('numbers leave out cancelled orders', async () => {
-    const stats = async () => (await send('GET', '/stats')).json();
+    const stats = async () => {
+        const { days, today: { start, ...today }, ...rest } = await (await send('GET', '/stats')).json();
+        assert.equal(days.length, 7);
+        assert.deepEqual(days[6], { start, ...today });
+        return { ...rest, today };
+    };
     assert.deepEqual(await stats(), { all: { orders: 0, revenue: 0 }, today: { orders: 0, revenue: 0 }, top: [] });
     await guest('POST', '/orders', order());
     const { id } = await (await guest('POST', '/orders', order({ items: [{ id: 3, count: 9 }], total: 180 }))).json();
@@ -351,4 +359,51 @@ test('one address cannot flood the kitchen with orders', async () => {
     const statuses = [];
     for (let i = 0; i < 31; i++) statuses.push((await guest('POST', '/orders', order())).status);
     assert.deepEqual([statuses[29], statuses[30]], [201, 429]);
+});
+
+test('a sold out dish stays on the menu but cannot be ordered', async () => {
+    assert.equal((await send('PUT', '/available/1', { available: 'no' })).status, 400);
+    assert.equal((await send('PUT', '/available/99', { available: false })).status, 404);
+    assert.equal((await send('PUT', '/available/1', { available: false })).status, 200);
+    assert.equal((await guest('POST', '/orders', order())).status, 409);
+    await send('PUT', '/update/1', { ...food, price: 10 }); // засахад төлөв хэвээр
+    assert.equal((await list())[0].available, 0);
+    await send('PUT', '/available/1', { available: true });
+    assert.equal((await guest('POST', '/orders', order())).status, 201);
+});
+
+test('waiting orders are counted', async () => {
+    const waiting = async () => (await send('GET', '/orders/waiting')).json();
+    assert.deepEqual(await waiting(), { count: 0, latest: 0 });
+    const { id } = await (await guest('POST', '/orders', order())).json();
+    assert.deepEqual(await waiting(), { count: 1, latest: id });
+    await send('PUT', `/orders/${id}`, { status: 'done' });
+    assert.equal((await waiting()).count, 0);
+});
+
+test('each day gets its own total', async () => {
+    const place = (at, key) => {
+        t.now = at;
+        return db.createOrder({ key: key.repeat(16), name: 'Бат', phone: '99112233', note: '', payment: 'qpay', items: [{ id: 1, count: 1 }] }, () => {});
+    };
+    const realNow = Date.now;
+    const t = { now: 0 };
+    const now = new Date();
+    const day = (ago, hour) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, hour).getTime();
+    Date.now = () => t.now;
+    try { place(day(7, 23), 'a'); place(day(6, 0), 'b'); place(day(1, 23), 'c'); place(day(0, 0), 'd'); } finally { Date.now = realNow; }
+    const { days, all } = await (await send('GET', '/stats')).json();
+    assert.deepEqual(days.map(({ orders }) => orders), [1, 0, 0, 0, 0, 1, 1]);
+    assert.equal(all.orders, 4);
+});
+
+test('a database made before sold out dishes keeps its food', async () => {
+    db.close();
+    const old = new DatabaseSync(dbFile);
+    old.exec('ALTER TABLE food DROP COLUMN available');
+    old.close();
+    reopen();
+    const rows = await list();
+    assert.equal(rows.length, MENU.length);
+    assert.ok(rows.every(({ available }) => available === 1));
 });

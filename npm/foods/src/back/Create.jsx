@@ -9,7 +9,7 @@ export default function Create() {
 
   const handleSubmit = async (values) => {
     await createFood(values);
-    navigate("/form");
+    navigate("/form", { state: { message: `«${values.name}» нэмэгдлээ` } });
   };
 
   return (

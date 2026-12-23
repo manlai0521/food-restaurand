@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, Card, Chip, Link, Skeleton, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, Chip, Link, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { useOutletContext } from "react-router-dom";
 import { getOrders, setOrderStatus } from "../api";
 import { dateTime, money } from "../format";
 import Page from "../ui/Page";
@@ -12,6 +13,17 @@ const STATUS = {
 };
 const PAYMENT = { qpay: "Qpay", card: "Карт (туршилт)" };
 const ALL = "all";
+
+const digits = (text) => text.replace(/\D/g, "");
+// Дугаар, нэр, утас, хоолны нэрээр хайна
+function matches(order, search) {
+  const text = search.trim().toLowerCase();
+  if (!text) return true;
+  const number = digits(text);
+  return [order.customerName, order.note, ...order.items.map((item) => item.name)].some((value) => value.toLowerCase().includes(text))
+    || String(order.id) === text.replace(/^№/, "")
+    || (number.length >= 4 && digits(order.phone).includes(number));
+}
 
 function Order({ order, onStatus }) {
   const [busy, setBusy] = useState(false);
@@ -64,6 +76,8 @@ export default function Orders() {
   const [orders, setOrders] = useState(null);
   const [failure, setFailure] = useState("");
   const [shown, setShown] = useState("new");
+  const [search, setSearch] = useState("");
+  const { refreshWaiting } = useOutletContext();
 
   const load = useCallback(async () => {
     try {
@@ -89,11 +103,11 @@ export default function Orders() {
       setFailure(err.response?.data?.message || "Төлөвийг сольж чадсангүй. Дахин оролдоно уу.");
       return;
     }
-    await load();
+    await Promise.all([load(), refreshWaiting()]);
   };
 
   const waiting = (orders || []).filter((order) => order.status === "new").length;
-  const visible = (orders || []).filter((order) => shown === ALL || order.status === shown);
+  const visible = (orders || []).filter((order) => (shown === ALL || order.status === shown) && matches(order, search));
 
   return (
     <Page title="Захиалгууд" intro="Шинэ захиалга 15 секунд тутам өөрөө гарч ирнэ.">
@@ -103,15 +117,21 @@ export default function Orders() {
       {!orders && !failure && <Skeleton role="status" aria-label="Ачаалж байна" variant="rounded" height={240} />}
       {orders && (
         <>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 3, alignItems: { sm: "center" } }}>
           <ToggleButtonGroup
-            exclusive value={shown} aria-label="Захиалгын төлөв" sx={{ mb: 3 }}
+            exclusive value={shown} aria-label="Захиалгын төлөв" sx={{ flexShrink: 0 }}
             onChange={(event, next) => { if (next) setShown(next); }}
           >
             <ToggleButton value="new" sx={{ px: 2.5 }}>Шинэ ({waiting})</ToggleButton>
             <ToggleButton value={ALL} sx={{ px: 2.5 }}>Бүгд</ToggleButton>
           </ToggleButtonGroup>
+          <TextField
+            size="small" type="search" label="Захиалга хайх" placeholder="Дугаар, нэр, утас, хоол" autoComplete="off"
+            value={search} onChange={(event) => setSearch(event.target.value)} sx={{ maxWidth: { sm: 360 } }}
+          />
+          </Stack>
           {visible.length === 0 && (
-            <Typography color="text.secondary">{shown === ALL ? "Одоогоор захиалга ирээгүй байна." : "Шинэ захиалга алга."}</Typography>
+            <Typography color="text.secondary">{search.trim() ? "Хайлтад тохирох захиалга алга." : shown === ALL ? "Одоогоор захиалга ирээгүй байна." : "Шинэ захиалга алга."}</Typography>
           )}
           <Box
             component="ul" aria-label="Захиалгын жагсаалт"

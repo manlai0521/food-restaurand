@@ -20,7 +20,7 @@ export const Navbar = () => {
   const count = getTotalCartCount();
   const { user, logout } = useAuth();
   const close = () => setOpen(false);
-  const links = user?.role === "admin" ? [...LINKS, { to: "/orders", label: "Захиалгууд" }, { to: "/adminb", label: "Админ" }] : LINKS;
+  const links = user?.role === "admin" ? [...LINKS, { to: "/adminb", label: "Админ" }] : LINKS;
   const handleLogout = async () => {
     close();
     try {
