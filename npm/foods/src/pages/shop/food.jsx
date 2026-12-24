@@ -31,7 +31,7 @@ export default function Food() {
 
   return (
     <Page tabTitle={food.productName}>
-      <Button component={RouterLink} to="/" color="inherit" startIcon={<ArrowBackIcon />} sx={{ ml: -2.5, mb: 2, mt: { xs: -2, md: -3 } }}>
+      <Button component={RouterLink} to="/" color="inherit" startIcon={<ArrowBackIcon />} sx={{ ml: { xs: -2, md: -2.5 }, mb: 2, mt: { xs: -2, md: -3 } }}>
         Хоолны цэс
       </Button>
       <Box sx={{ display: "grid", gap: { xs: 3, md: 7 }, alignItems: "center", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" } }}>
