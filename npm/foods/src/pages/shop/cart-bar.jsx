@@ -13,7 +13,7 @@ export function CartBar() {
     <Paper
       elevation={8}
       sx={{
-        display: { xs: "flex", md: "none" }, position: "sticky", bottom: 12, zIndex: "appBar", mt: 3, p: 1.5, pl: 2.5,
+        display: { xs: "flex", md: "none" }, position: "sticky", bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: "appBar", mt: 3, p: 1.5, pl: 2.5,
         borderRadius: 999, border: 1, borderColor: "divider", alignItems: "center", justifyContent: "space-between", gap: 2,
       }}
     >

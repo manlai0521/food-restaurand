@@ -36,7 +36,7 @@ const site = createServer((req, res) => {
 }).listen(19006, '0.0.0.0');
 
 const isWebkit = process.env.BROWSER === 'webkit';
-const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome' }));
+const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP food.example 127.0.0.1'] }));
 const problems = [];
 
 // Хуудсан дотор ажиллана: тасарсан бичиг, ирмэгээс гарсан элемент, эвдэрсэн зураг, хуруугаар дарахад жижиг товч.
@@ -57,13 +57,13 @@ function findLayoutProblems(isPhone) {
     return found;
 }
 
-async function visit(name, options, steps) {
+async function visit(name, { site: site_, ...options }, steps) {
     const context = await browser.newContext({ locale: 'mn-MN', timezoneId: 'Asia/Ulaanbaatar', reducedMotion: 'reduce', ...options });
     // Туршилтаас жинхэнэ имэйл илгээхгүй
     await context.route('https://api.emailjs.com/**', (route) => route.fulfill({ status: 200, body: 'OK', headers: { 'Access-Control-Allow-Origin': '*' } }));
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    page.site = options.isMobile ? WIFI : HOME;
+    page.site = site_ ?? (options.isMobile ? WIFI : HOME);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
     page.on('console', (message) => { if (message.type() === 'error') problems.push(`${name}: ${message.text()}`); });
     const shot = async (label, { full = false } = {}) => {
@@ -207,6 +207,52 @@ async function admin(page, shot, name) {
     assert.equal(await saved.evaluate((img) => img.naturalWidth), 1600);
 }
 
+// Утасны нүүрэнд апп шиг нэмэгдэх шаардлагыг Chrome өөрөө шалгана
+async function installable(page) {
+    await page.goto(page.site);
+    const cdp = await page.context().newCDPSession(page);
+    const { errors, url } = await cdp.send('Page.getAppManifest');
+    assert.deepEqual(errors, []);
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    // Туршилтын цонх нууцлалтай горимд ажилладаг
+    assert.deepEqual(installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito'), []);
+    const manifest = await (await page.request.get(url)).json();
+    const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+    const icons = [...manifest.icons, { src: touch, sizes: '180x180' }];
+    for (const { src, sizes } of icons) {
+        const width = await page.evaluate((address) => new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img.naturalWidth);
+            img.onerror = () => reject(new Error(address));
+            img.src = address;
+        }), src);
+        assert.equal(`${width}x${width}`, sizes);
+    }
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), 'Хоол');
+}
+
+// Vercel дээрх шиг: сервергүй, өөр нэртэй хаяг
+async function online(page, shot) {
+    const requests = [];
+    page.on('request', (request) => { if (['xhr', 'fetch'].includes(request.resourceType())) requests.push(request.url()); });
+    await page.goto(page.site);
+    await page.getByText(/Үзүүлэх хувилбар/).waitFor();
+    await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).click();
+    await shot('1-menu');
+    await page.getByRole('link', { name: 'Сагс, 1 хоол' }).click();
+    await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
+    await page.getByRole('heading', { name: 'Энэ хэсэг хараахан нээгдээгүй' }).waitFor();
+    await shot('2-closed');
+    for (const address of ['/qpay', '/login', '/adminb', '/feedback']) {
+        await page.goto(page.site + address);
+        await page.getByRole('heading', { name: 'Энэ хэсэг хараахан нээгдээгүй' }).waitFor();
+    }
+    await page.goto(`${page.site}/food/4`); // хуудасны хаягаар шууд орох
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    assert.ok(await page.getByRole('button', { name: /^Сагсанд нэмэх|нэгийг нэмэх/ }).first().isVisible());
+    assert.deepEqual(requests, []);
+}
+
 const iphone = { ...devices['iPhone 14'], defaultBrowserType: undefined };
 const phone = isWebkit ? iphone : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const desktop = { viewport: { width: 1280, height: 800 } };
@@ -215,6 +261,9 @@ await visit(prefix, phone, visitor);
 if (!isWebkit) await visit('desktop', desktop, visitor);
 await visit(`admin-${prefix}`, phone, admin);
 if (!isWebkit) await visit('admin-desktop', desktop, admin);
+
+if (!isWebkit) await visit('install', { ...phone, site: HOME }, installable);
+if (!isWebkit) await visit('online', { ...phone, site: 'http://food.example:19006' }, online);
 
 await browser.close();
 api.closeAllConnections(); api.close();

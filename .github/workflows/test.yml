@@ -54,15 +54,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: npm ci
         working-directory: npm/server
       - run: npm ci
         working-directory: npm/browser-test
       - run: npm ci
         working-directory: npm/foods
-      - run: env -u CI EXPO_OFFLINE=1 npx expo export:web
-        working-directory: npm/foods
+      # Vercel яг ингэж угсарна
+      - run: node -p "require('./vercel.json').buildCommand" | bash -e
       - run: npm test
         working-directory: npm/browser-test
       - run: npx playwright-core install --with-deps webkit

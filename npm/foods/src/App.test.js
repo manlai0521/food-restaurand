@@ -574,3 +574,35 @@ test("ширээнээсээ бэлнээр захиалахад төлбөри�
   expect(await screen.findByText("Нийт: 24₮, бэлнээр төлнө")).toBeInTheDocument();
   expect(screen.getByText("Ширээ: 5")).toBeInTheDocument();
 });
+
+describe("онлайн хаяг дээр сервергүй үед", () => {
+  const mocked = jest.requireMock("./api");
+  const realUrl = mocked.API_URL;
+  beforeEach(() => {
+    mocked.API_URL = null;
+    api.getFoods.mockRejectedValue(new Error("no server"));
+    api.getSession.mockRejectedValue(new Error("no server"));
+  });
+  afterEach(() => { mocked.API_URL = realUrl; });
+
+  test("цэс нээгдэж, захиалга авахгүйг хэлнэ", async () => {
+    open("/");
+    fireEvent.click(await screen.findByRole("button", { name: "Сагсанд нэмэх, Цуйван" }));
+    expect(screen.getByText(/Үзүүлэх хувилбар/)).toBeInTheDocument();
+    click("link", "Сагс, 1 хоол");
+    fireEvent.click(await screen.findByRole("link", { name: "Захиалга баталгаажуулах" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Энэ хэсэг хараахан нээгдээгүй" })).toBeInTheDocument();
+  });
+
+  test.each(["/qpay", "/card", "/feedback", "/login", "/signup", "/my-orders", "/adminb"])("%s хаалттай", async (path) => {
+    open(path);
+    expect(await screen.findByRole("heading", { level: 1, name: "Энэ хэсэг хараахан нээгдээгүй" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Qpay QR код" })).not.toBeInTheDocument();
+  });
+});
+
+test("серверийн хаягийг зөвхөн компьютер, дотоод сүлжээнд таамаглана", () => {
+  expect(api.serverUrl("localhost")).toBe("http://localhost:8081");
+  expect(api.serverUrl("192.168.1.5")).toBe("http://192.168.1.5:8081");
+  expect(api.serverUrl("food-restaurand.vercel.app")).toBeNull();
+});

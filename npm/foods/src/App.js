@@ -8,6 +8,7 @@ import theme from "./theme";
 import { AuthProvider } from "./context/auth-context";
 import { ShopContextProvider } from "./context/shop-context";
 import AdminLayout from "./ui/AdminLayout";
+import NeedsServer, { PreviewNotice } from "./ui/NeedsServer";
 import NotFound from "./ui/NotFound";
 import RequireAdmin from "./ui/RequireAdmin";
 import ScrollToTop from "./ui/ScrollToTop";
@@ -44,39 +45,44 @@ function App() {
         <Router>
           <ScrollToTop />
           <Navbar />
+          <PreviewNotice />
           <Routes>
             <Route path="/" element={<Shop />} />
             <Route path="/products" element={<Navigate to="/" replace />} />
             <Route element={<WaitForMenu />}>
               <Route path="/food/:id" element={<Food />} />
               <Route path="/cart" element={<Cart />} />
-              <Route path="/option" element={<Option />} />
-              <Route path="/card" element={<Card />} />
-              <Route path="/qpay" element={<Qpay />} />
             </Route>
-            <Route path="/my-orders" element={<MyOrders />} />
-            <Route path="/feedback" element={<Feedback />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
-            <Route path="/home" element={<Home />} />
             <Route path="/visitor" element={<Visitor />} />
             <Route path="/choose" element={<Choose />} />
-            <Route element={<RequireAdmin />}>
-              <Route element={<AdminLayout />}>
-                <Route path="/adminb" element={<Adminb />} />
-                <Route path="/orders" element={<Orders />} />
-                <Route path="/messages" element={<Messages />} />
-                <Route path="/form" element={<Form />} />
-                <Route path="/create" element={<Create />} />
-                <Route path="/read/:id" element={<Read />} />
-                <Route path="/edit/:id" element={<Update />} />
-                <Route path="/piechart" element={<Piechart />} />
+            <Route element={<NeedsServer />}>
+              <Route element={<WaitForMenu />}>
+                <Route path="/option" element={<Option />} />
+                <Route path="/card" element={<Card />} />
+                <Route path="/qpay" element={<Qpay />} />
               </Route>
-              {/* Хуучин хаягууд */}
-              <Route path="/admin" element={<Navigate to="/adminb" replace />} />
-              <Route path="/new" element={<Navigate to="/adminb" replace />} />
-              <Route path="/product12" element={<Navigate to="/form" replace />} />
-              <Route path="/cart1" element={<Navigate to="/orders" replace />} />
+              <Route path="/my-orders" element={<MyOrders />} />
+              <Route path="/feedback" element={<Feedback />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/home" element={<Home />} />
+              <Route element={<RequireAdmin />}>
+                <Route element={<AdminLayout />}>
+                  <Route path="/adminb" element={<Adminb />} />
+                  <Route path="/orders" element={<Orders />} />
+                  <Route path="/messages" element={<Messages />} />
+                  <Route path="/form" element={<Form />} />
+                  <Route path="/create" element={<Create />} />
+                  <Route path="/read/:id" element={<Read />} />
+                  <Route path="/edit/:id" element={<Update />} />
+                  <Route path="/piechart" element={<Piechart />} />
+                </Route>
+                {/* Хуучин хаягууд */}
+                <Route path="/admin" element={<Navigate to="/adminb" replace />} />
+                <Route path="/new" element={<Navigate to="/adminb" replace />} />
+                <Route path="/product12" element={<Navigate to="/form" replace />} />
+                <Route path="/cart1" element={<Navigate to="/orders" replace />} />
+              </Route>
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
