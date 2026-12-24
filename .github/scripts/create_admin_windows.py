@@ -71,7 +71,7 @@ if password in screen() or password in output:
 check = """
 import { openDatabase } from './db.js';
 import { verifyPassword } from './auth.js';
-const user = openDatabase(process.env.DB_FILE).findUser('owner@example.com');
+const user = await openDatabase(process.env.DB_FILE).findUser('owner@example.com');
 if (user?.role !== 'admin' || !await verifyPassword(process.env.CHECK_PASSWORD, user.passwordHash)) process.exit(1);
 """
 subprocess.run(["node", "--input-type=module", "-e", check], env=dict(env, CHECK_PASSWORD=password), check=True)

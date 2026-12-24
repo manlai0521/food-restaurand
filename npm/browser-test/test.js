@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ import { chromium, devices, webkit } from 'playwright-core';
 import { createApp } from '../server/app.js';
 import { hashPassword } from '../server/auth.js';
 import { openDatabase } from '../server/db.js';
+import { createHandler } from '../server/online.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const build = path.join(here, '../foods/web-build');
@@ -28,7 +30,14 @@ const db = openDatabase(path.join(temp, 'food.db'));
 const password = `${randomBytes(12).toString('hex')}aA1`;
 db.saveAdmin({ name: 'Эзэн', email: 'owner@example.com', passwordHash: await hashPassword(password) });
 const api = createApp(db, { uploadsDir: path.join(temp, 'uploads'), lan: true }).listen(8081, '0.0.0.0');
+// Онлайн хувилбар: Vercel-ийн функц, Turso-гийн клиент. Эхлээд сангүй, дараа нь холбогдсон үеийг шалгана.
+const { createClient } = createRequire(new URL('../server/package.json', import.meta.url))('@libsql/client');
+const code = randomBytes(12).toString('hex');
+const vercel = { TURSO_DATABASE_URL: '', ADMIN_SETUP_CODE: code };
+const onlineApi = createHandler(vercel, { secureCookie: false, connect: () => createClient({ url: `file:${path.join(temp, 'online.db')}` }) });
+const ONLINE = 'http://food.example:19006';
 const site = createServer((req, res) => {
+    if (req.headers.host === new URL(ONLINE).host && req.url.startsWith('/api/')) return onlineApi(req, res);
     const file = path.join(build, path.normalize(new URL(req.url, HOME).pathname));
     const found = file.startsWith(build) && existsSync(file) && statSync(file).isFile() ? file : path.join(build, 'index.html');
     res.setHeader('Content-Type', TYPES[path.extname(found)] || 'application/octet-stream');
@@ -57,7 +66,7 @@ function findLayoutProblems(isPhone) {
     return found;
 }
 
-async function visit(name, { site: site_, ...options }, steps) {
+async function visit(name, { site: site_, expected, ...options }, steps) {
     const context = await browser.newContext({ locale: 'mn-MN', timezoneId: 'Asia/Ulaanbaatar', reducedMotion: 'reduce', ...options });
     // Туршилтаас жинхэнэ имэйл илгээхгүй
     await context.route('https://api.emailjs.com/**', (route) => route.fulfill({ status: 200, body: 'OK', headers: { 'Access-Control-Allow-Origin': '*' } }));
@@ -65,7 +74,7 @@ async function visit(name, { site: site_, ...options }, steps) {
     page.setDefaultTimeout(8000);
     page.site = site_ ?? (options.isMobile ? WIFI : HOME);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
-    page.on('console', (message) => { if (message.type() === 'error') problems.push(`${name}: ${message.text()}`); });
+    page.on('console', (message) => { if (message.type() === 'error' && !expected?.test(message.text())) problems.push(`${name}: ${message.text()}`); });
     const shot = async (label, { full = false } = {}) => {
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(300);
@@ -231,10 +240,8 @@ async function installable(page) {
     assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), 'Хоол');
 }
 
-// Vercel дээрх шиг: сервергүй, өөр нэртэй хаяг
+// Vercel дээрх шиг, мэдээллийн сан холбогдоогүй
 async function online(page, shot) {
-    const requests = [];
-    page.on('request', (request) => { if (['xhr', 'fetch'].includes(request.resourceType())) requests.push(request.url()); });
     await page.goto(page.site);
     await page.getByText(/Үзүүлэх хувилбар/).waitFor();
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).click();
@@ -250,7 +257,17 @@ async function online(page, shot) {
     await page.goto(`${page.site}/food/4`); // хуудасны хаягаар шууд орох
     await page.getByRole('heading', { level: 1 }).waitFor();
     assert.ok(await page.getByRole('button', { name: /^Сагсанд нэмэх|нэгийг нэмэх/ }).first().isVisible());
-    assert.deepEqual(requests, []);
+}
+
+async function setup(page, shot) {
+    await page.goto(`${page.site}/setup`);
+    await page.getByLabel('Тохируулах код', { exact: true }).fill(code);
+    await page.getByLabel('Нэр', { exact: true }).fill('Эзэн');
+    await page.getByLabel('Имэйл').fill('owner@example.com');
+    await page.getByLabel('Нууц үг', { exact: true }).fill(password);
+    await shot('1-setup');
+    await page.getByRole('button', { name: 'Админ үүсгэх' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Нэвтрэх' }).waitFor();
 }
 
 const iphone = { ...devices['iPhone 14'], defaultBrowserType: undefined };
@@ -263,7 +280,13 @@ await visit(`admin-${prefix}`, phone, admin);
 if (!isWebkit) await visit('admin-desktop', desktop, admin);
 
 if (!isWebkit) await visit('install', { ...phone, site: HOME }, installable);
-if (!isWebkit) await visit('online', { ...phone, site: 'http://food.example:19006' }, online);
+if (!isWebkit) {
+    await visit('online', { ...phone, site: ONLINE, expected: /503/ }, online);
+    vercel.TURSO_DATABASE_URL = 'libsql://connected';
+    await visit('online-setup', { ...phone, site: ONLINE }, setup);
+    await visit('online-visitor', { ...phone, site: ONLINE }, visitor);
+    await visit('online-admin', { ...phone, site: ONLINE }, admin);
+}
 
 await browser.close();
 api.closeAllConnections(); api.close();

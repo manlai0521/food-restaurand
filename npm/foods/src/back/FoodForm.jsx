@@ -2,12 +2,12 @@ import React, { useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import UploadIcon from "@mui/icons-material/Upload";
-import { FOOD_TYPES, foodImageUrl } from "../api";
+import { API_URL, FOOD_TYPES, foodImageUrl, ONLINE_URL } from "../api";
 import shrinkImage from "../shrink-image";
 import FoodImage from "../ui/FoodImage";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = (API_URL === ONLINE_URL ? 3 : 5) * 1024 * 1024; // npm/server/images.js-тэй ижил
 const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 const EMPTY = { name: "", price: "", description: "", type: FOOD_TYPES[0], image: "" };
 

@@ -17,8 +17,11 @@ const corsOrigins = CORS_ORIGIN
     ? CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
     : undefined;
 
+const db = openDatabase(DB_FILE);
+await db.start();
+
 // Сайт HTTPS дээр гарвал COOKIE_SECURE=true болгоно
-createApp(openDatabase(DB_FILE), {
+createApp(db, {
     corsOrigins, secureCookie: COOKIE_SECURE === 'true', trustProxy: Number(TRUST_PROXY) || false, lan
 }).listen(PORT, HOST, () => {
     console.log(`Server: http://${HOST}:${PORT}`)

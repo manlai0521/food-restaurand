@@ -4,18 +4,14 @@ import * as api from "../api";
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
-// status: "loading" | "ready" | "error". Эрхийг сервер шалгадаг, энд зөвхөн юу харуулахыг шийднэ.
+// status: "loading" | "ready" | "error" | "off" (онлайнд мэдээллийн сан холбогдоогүй). Эрхийг сервер шалгадаг, энд зөвхөн юу харуулахыг шийднэ.
 export const AuthProvider = ({ children }) => {
   const [state, setState] = useState({ status: "loading", user: null });
 
   const refresh = useCallback(async () => {
-    if (!api.API_URL) {
-      setState({ status: "ready", user: null });
-      return;
-    }
     try {
       const session = await api.getSession();
-      setState({ status: "ready", user: session.valid ? session : null });
+      setState({ status: session.off ? "off" : "ready", user: session.valid ? session : null });
     } catch (err) {
       console.error(err);
       setState({ status: "error", user: null });

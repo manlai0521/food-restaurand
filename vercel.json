@@ -1,8 +1,25 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --prefix npm/foods",
+  "installCommand": "npm ci --prefix npm/foods && npm ci --prefix npm/server",
   "buildCommand": "cd npm/foods && env -u CI EXPO_OFFLINE=1 npx expo export:web",
   "outputDirectory": "npm/foods/web-build",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "regions": [
+    "hnd1"
+  ],
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 30
+    }
+  }
 }
