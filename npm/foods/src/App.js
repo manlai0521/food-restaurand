@@ -20,6 +20,7 @@ import MyOrders from "./pages/my-orders";
 import { Cart } from "./pages/cart/cart";
 import { Option } from "./pages/option";
 import { Login } from "./pages/login/login";
+import Setup from "./pages/login/setup";
 import Signup from "./pages/login/signup";
 import Home from "./pages/login/Home";
 import Visitor from "./pages/login/visitor";
@@ -65,6 +66,7 @@ function App() {
               <Route path="/feedback" element={<Feedback />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
+              <Route path="/setup" element={<Setup />} />
               <Route path="/home" element={<Home />} />
               <Route element={<RequireAdmin />}>
                 <Route element={<AdminLayout />}>

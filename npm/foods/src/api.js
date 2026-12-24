@@ -2,15 +2,13 @@ import axios from "axios";
 import { MENU_IMAGES } from "./products";
 
 // npm/server/index.js сайттай нэг компьютер дээр ажиллана. Утаснаас 192.168.x.x хаягаар орсон ч серверээ олно.
-// Vercel зэрэг онлайн хаяг дээр сервер хараахан байхгүй: null.
-export const serverUrl = (hostname) => (/^(localhost|\d+(\.\d+){3})$/.test(hostname) ? `http://${hostname}:8081` : null);
+// Vercel дээр сервер сайттайгаа нэг хаягтай (/api).
+export const ONLINE_URL = "/api";
+export const serverUrl = (hostname) => (/^(localhost|\d+(\.\d+){3})$/.test(hostname) ? `http://${hostname}:8081` : ONLINE_URL);
 export const API_URL = serverUrl(window.location.hostname);
 
-const api = axios.create({ baseURL: API_URL, timeout: 8000, withCredentials: true });
-// Сервергүй үед хүсэлт сайтын өөрийнх нь хаяг руу очвол HTML хуудас амжилттай хариу мэт буцна. Тиймээс огт илгээхгүй.
-if (!API_URL) {
-  api.interceptors.request.use(() => Promise.reject({ response: { status: 503, data: { message: "Сервер холбогдоогүй байна." } } }));
-}
+// Онлайн сервер удаан дуудагдаагүй бол асахдаа хэдэн секунд болдог
+const api = axios.create({ baseURL: API_URL, timeout: API_URL === ONLINE_URL ? 25000 : 8000, withCredentials: true });
 
 // Нэвтрэлтийн хугацаа дуусвал (401) auth-context мэдэж, нэвтрэх хуудас руу илгээнэ.
 let signedOut = () => {};
@@ -46,14 +44,24 @@ export const updateOrder = (id, change) => api.put(`/orders/${id}`, change);
 export const sendFeedback = (values) => api.post("/feedback", values); // { name, email, subject, message }
 export const getFeedback = async () => (await api.get("/feedback")).data;
 export const setFeedbackSeen = (id, seen) => api.put(`/feedback/${id}`, { seen });
-export const getStats = async () => (await api.get("/stats")).data;
+export const getStats = async () => (await api.get("/stats", { params: { offset: new Date().getTimezoneOffset() } })).data;
 export const setFoodAvailable = (id, available) => api.put(`/available/${id}`, { available });
 export const getWaiting = async () => (await api.get("/orders/waiting")).data; // { count, latest, feedback }
+export const setupAdmin = (values) => api.post("/setup", values); // { code, name, email, password }
 export const signup = (values) => api.post("/signup", values);
 export const login = async (values) => (await api.post("/login", values)).data;
 export const logout = () => api.post("/logout");
-// { valid: false } эсвэл { valid: true, name, email, role: "admin" | "visitor" }
-export const getSession = async () => (await api.get("/session")).data;
+// { off: true } (мэдээллийн сан холбогдоогүй), { valid: false } эсвэл { valid: true, name, email, role: "admin" | "visitor" }
+export async function getSession() {
+  try {
+    const { data } = await api.get("/session");
+    // Функц байхгүй хост хаяг бүрд сайтын HTML буцаадаг
+    return typeof data?.valid === "boolean" ? data : { off: true };
+  } catch (err) {
+    if (err.response?.data?.code === "no-database") return { off: true };
+    throw err;
+  }
+}
 
 // Зургийн хаягийг харуулах боломжтой URL болгоно. Боломжгүй бол null.
 export function foodImageUrl(image) {

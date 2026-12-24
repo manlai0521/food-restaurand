@@ -38,8 +38,9 @@ async function askValid(question, check, options) {
 }
 
 const db = openDatabase(DB_FILE);
+await db.start();
 const email = normalizeEmail(await askValid("Админы имэйл: ", checkEmail));
-const existing = db.findUser(email);
+const existing = await db.findUser(email);
 if (existing) console.log("Энэ имэйл бүртгэлтэй байна. Үргэлжлүүлбэл админ болж, нууц үг нь солигдоно.");
 const name = existing?.name
     ?? (await askValid("Нэр: ", (value) => (value.trim() && value.length <= 100 ? null : "Нэрээ оруулна уу"))).trim();
@@ -51,6 +52,6 @@ for (;;) {
     console.log("Хоёр нууц үг таарсангүй, дахин оруулна уу.");
 }
 rl.close();
-db.saveAdmin({ name, email, passwordHash: await hashPassword(password) });
+await db.saveAdmin({ name, email, passwordHash: await hashPassword(password) });
 db.close();
 console.log(`Бэлэн. ${email} хаягаар сайт руу нэвтэрнэ үү.`);

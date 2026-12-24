@@ -45,21 +45,6 @@ export function checkPassword(password) {
 }
 export const normalizeEmail = (email) => email.trim().toLowerCase();
 
-// Нэг түлхүүр дээр windowMs хугацаанд max удаа зөвшөөрнө. Сервер дахин асахад тэглэгдэнэ.
-export function createLimiter(max, windowMs) {
-    const hits = new Map();
-    return {
-        blocked: (key) => {
-            const entry = hits.get(key);
-            return Boolean(entry) && entry.until > Date.now() && entry.count >= max;
-        },
-        add: (key) => {
-            const now = Date.now();
-            if (hits.size > 10000) for (const [k, v] of hits) if (v.until <= now) hits.delete(k);
-            const entry = hits.get(key);
-            if (entry && entry.until > now) entry.count += 1;
-            else hits.set(key, { count: 1, until: now + windowMs });
-        },
-        clear: (key) => hits.delete(key),
-    };
-}
+export const MIN_SETUP_CODE = 12;
+// Урт нь өөр байсан ч ижил хугацаанд харьцуулна
+export const sameCode = (a, b) => timingSafeEqual(Buffer.from(hashToken(a)), Buffer.from(hashToken(b)));

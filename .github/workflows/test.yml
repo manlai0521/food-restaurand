@@ -34,6 +34,29 @@ jobs:
           python -m pip install --quiet pywinpty
           python ../../.github/scripts/create_admin_windows.py
 
+  # Онлайнд ашигладаг клиентээр жинхэнэ libSQL (Turso-гийн хөдөлгүүр) сервер дээр ижил тестүүд
+  libsql:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: npm/server
+    services:
+      libsql:
+        image: ghcr.io/tursodatabase/libsql-server:latest
+        ports: ["8080:8080"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+        env:
+          TEST_DB: libsql
+      - run: npm test
+        env:
+          TEST_DB: http://127.0.0.1:8080
+
   site:
     runs-on: ubuntu-latest
     defaults:

@@ -3,6 +3,7 @@ import { Link as RouterLink, Navigate, useNavigate } from "react-router-dom";
 import {
   Alert, Box, Button, Card, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
 } from "@mui/material";
+import { API_URL, ONLINE_URL } from "../api";
 import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
 import { money } from "../format";
@@ -15,6 +16,7 @@ const PLACES = [
   { value: "pickup", label: "Очиж авах", hint: "Бэлэн болохоор нь авна" },
   { value: "table", label: "Ширээнд", hint: "Ресторанд сууж байгаа" },
 ];
+// Картын хуудас туршилтынх: онлайнд хүн жинхэнэ картаа бичихээс сэргийлж харуулахгүй
 const CHOICES = [
   { value: "qpay", label: "Qpay", hint: "QR код уншуулах" },
   { value: "cash", label: "Бэлнээр", hint: "Хоолоо авахдаа төлнө" },
@@ -143,7 +145,7 @@ export const Option = () => {
             helperText="Заавал биш. Жишээ нь сонгиногүй, 13 цагт авна."
             slotProps={{ htmlInput: { maxLength: 500 } }}
           />
-          <Choices id="payment-label" label="Төлбөрийн төрөл" choices={CHOICES} value={payment} onChange={setPayment} />
+          <Choices id="payment-label" label="Төлбөрийн төрөл" choices={API_URL === ONLINE_URL ? CHOICES.filter(({ value }) => value !== "card") : CHOICES} value={payment} onChange={setPayment} />
           {failure && <Alert severity="error">{failure}</Alert>}
           <Button type="submit" variant="contained" size="large" disabled={saving}>
             {payment === "cash" ? (saving ? "Илгээж байна…" : "Захиалга илгээх") : "Үргэлжлүүлэх"}

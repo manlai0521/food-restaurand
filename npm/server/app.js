@@ -2,17 +2,16 @@ import express from 'express';
 import cors from 'cors'
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { isIPv4 } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-    SESSION_COOKIE, SESSION_MS, checkEmail, checkPassword, createLimiter, hashPassword, hashToken, newToken,
-    normalizeEmail, verifyPassword
+    MIN_SETUP_CODE, SESSION_COOKIE, SESSION_MS, checkEmail, checkPassword, hashPassword, hashToken, newToken,
+    normalizeEmail, sameCode, verifyPassword
 } from './auth.js';
+import { diskImages } from './images.js';
 
 const TYPES = ["1-р хоол", "2-р хоол", "Уух зүйлс"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_UPLOADS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'uploads');
 const DEFAULT_ORIGINS = ["http://localhost:19006", "http://localhost:3000"];
 
@@ -79,8 +78,8 @@ function parseOrder(body) {
     };
 }
 
-// Returns the value for productImage and, for a new upload, the file it was saved to
-async function saveImage(image, uploadsDir) {
+// Returns the value for productImage and, for a new upload, the name it was saved under
+async function saveImage(image, images) {
     if (image === undefined || image === null) return { url: '' };
     if (typeof image !== 'string') throw httpError(400, "Зураг буруу байна");
     if (!/^data:/i.test(image)) {
@@ -93,14 +92,12 @@ async function saveImage(image, uploadsDir) {
     if (!header) throw httpError(400, "Зөвхөн PNG, JPEG, WEBP зураг оруулна уу");
     const type = header[1];
     const bytes = Buffer.from(image.slice(comma + 1), 'base64');
-    if (bytes.length > MAX_IMAGE_BYTES) throw httpError(400, "Зураг 5 MB-аас их байна");
+    if (bytes.length > images.maxMegabytes * 1024 * 1024) throw httpError(400, `Зураг ${images.maxMegabytes} MB-аас их байна`);
     if (!IMAGE_CHECKS[type](bytes)) throw httpError(400, "Зургийн файл буруу байна");
 
     const name = `${randomUUID()}.${type === 'jpeg' ? 'jpg' : type}`;
-    const file = path.join(uploadsDir, name);
-    await mkdir(uploadsDir, { recursive: true });
-    await writeFile(file, bytes, { flag: 'wx' });
-    return { url: `/uploads/${name}`, file };
+    await images.save(name, `image/${type}`, bytes);
+    return { url: `/uploads/${name}`, name };
 }
 
 // Сайт, сервер хоёр нэг компьютер дээр ажиллахад утаснаас орсон хаяг: http://192.168.1.5:19006
@@ -115,12 +112,26 @@ function isSameComputer(origin, host) {
     }
 }
 
-export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false, trustProxy = false, lan = false } = {}) {
+function hasHost(origin, host) {
+    try {
+        return new URL(origin).host === host;
+    } catch {
+        return false;
+    }
+}
+
+// sameSite: сайт, сервер хоёр нэг хаягтай (онлайн). setupCode: эхний админыг сайтаас үүсгэх код (онлайн).
+export function createApp(db, {
+    uploadsDir = DEFAULT_UPLOADS_DIR, images = diskImages(uploadsDir), corsOrigins = DEFAULT_ORIGINS,
+    secureCookie = false, trustProxy = false, lan = false, sameSite = false, setupCode = ''
+} = {}) {
 const app = express();
 // Прокси ард ажиллахад оролдлогын хязгаарыг зочин бүрийн хаягаар тоолно
 app.set('trust proxy', trustProxy);
 
-const isKnown = (origin, req) => corsOrigins.includes(origin) || (lan && isSameComputer(origin, req.headers.host));
+const isKnown = (origin, req) => (sameSite
+    ? hasHost(origin, req.headers.host)
+    : corsOrigins.includes(origin) || (lan && isSameComputer(origin, req.headers.host)));
 
 app.use(cors((req, done) => done(null, {
     origin: Boolean(req.headers.origin) && isKnown(req.headers.origin, req),
@@ -136,20 +147,29 @@ app.use((req, res, next) => {
     }
     next();
 });
-app.use('/uploads', express.static(uploadsDir, {
-    index: false,
-    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff')
-}));
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+});
+app.use('/uploads', images.serve);
+// Захиалга, хувийн мэдээллийг хөтөч, дундын сервер хадгалахгүй
+app.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+});
 
 // Runs a write; if it fails or matches no row, the image just saved for it is removed
 async function writeWithImage(image, write) {
-    const saved = await saveImage(image, uploadsDir);
+    const saved = await saveImage(image, images);
+    let result;
     try {
-        return await write(saved.url);
+        result = await write(saved.url);
     } catch (err) {
-        if (saved.file) await unlink(saved.file).catch((e) => console.error(e));
+        if (saved.name) await images.remove(saved.name).catch((e) => console.error(e));
         throw err;
     }
+    await images.tidy().catch((e) => console.error(e));
+    return result;
 }
 
 function requireRow(result) {
@@ -165,15 +185,15 @@ const route = (handler) => (req, res, next) => {
 const smallJson = express.json({ limit: '10kb' });
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: secureCookie, path: '/' };
 
-const currentUser = (req) => {
+const currentUser = async (req) => {
     const token = req.cookies[SESSION_COOKIE];
     return typeof token === 'string' ? db.sessionUser(hashToken(token)) : undefined;
 };
 
 // Админ биш бол хүсэлтийн биеийг ч уншихгүй буцаана
-const requireAdmin = (req, res, next) => {
+const requireAdmin = async (req, res, next) => {
     try {
-        const user = currentUser(req);
+        const user = await currentUser(req);
         if (!user) throw httpError(401, "Админ эрхээр нэвтэрнэ үү");
         if (user.role !== 'admin') throw httpError(403, "Зөвхөн админ энэ үйлдлийг хийнэ");
         next();
@@ -184,13 +204,21 @@ const requireAdmin = (req, res, next) => {
 
 // Нууц үг таах оролдлогыг хязгаарлана
 const MINUTE = 60 * 1000;
-const loginByAccount = createLimiter(10, 15 * MINUTE);
-const loginByIp = createLimiter(50, 15 * MINUTE);
-const signupByIp = createLimiter(20, 60 * MINUTE);
+const limiter = (name, max, windowMs) => {
+    // Санд хаяг, имэйлийг ил бичихгүй
+    const id = (key) => hashToken(`${name} ${key}`);
+    return {
+        use: async (key) => { if (!await db.attempt(id(key), max, windowMs)) throw httpError(429, TOO_MANY); },
+        clear: (key) => db.clearAttempts(id(key)),
+    };
+};
+const loginByAccount = limiter('login', 10, 15 * MINUTE);
+const loginByIp = limiter('login-ip', 50, 15 * MINUTE);
+const signupByIp = limiter('signup', 20, 60 * MINUTE);
 const TOO_MANY = "Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу";
 
 app.get('/session', route(async (req) => {
-    const user = currentUser(req);
+    const user = await currentUser(req);
     return user ? { valid: true, name: user.name, email: user.email, role: user.role } : { valid: false };
 }));
 
@@ -199,10 +227,9 @@ app.post('/signup', smallJson, route(async (req, res) => {
     if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
     const problem = checkEmail(email) || checkPassword(password);
     if (problem) throw httpError(400, problem);
-    if (signupByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
-    signupByIp.add(req.ip);
+    await signupByIp.use(req.ip);
     // Хүсэлтэд role ирсэн ч тоохгүй: сайтаас бүртгүүлсэн хүн үргэлж 'visitor'
-    const added = db.addVisitor({
+    const added = await db.addVisitor({
         name: name.trim(), email: normalizeEmail(email), passwordHash: await hashPassword(password)
     });
     if (!added) throw httpError(409, "Энэ имэйл бүртгэлтэй байна");
@@ -217,25 +244,46 @@ app.post('/login', smallJson, route(async (req, res) => {
         throw httpError(400, "Имэйл, нууц үгээ оруулна уу");
     }
     const account = `${req.ip} ${normalizeEmail(email)}`;
-    if (loginByAccount.blocked(account) || loginByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
     // Шалгахаас өмнө тоолно: зэрэг илгээсэн олон хүсэлт хязгаарыг давахгүй
-    loginByAccount.add(account);
-    loginByIp.add(req.ip);
-    const user = db.findUser(normalizeEmail(email));
+    await loginByIp.use(req.ip);
+    await loginByAccount.use(account);
+    const user = await db.findUser(normalizeEmail(email));
     if (!await verifyPassword(password, user?.passwordHash)) throw httpError(401, "Имэйл эсвэл нууц үг буруу байна");
-    loginByAccount.clear(account);
+    await loginByAccount.clear(account);
 
     const token = newToken();
-    db.addSession(hashToken(token), user.id, Date.now() + SESSION_MS);
+    await db.addSession(hashToken(token), user.id, Date.now() + SESSION_MS);
     res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS });
     return { valid: true, name: user.name, email: user.email, role: user.role };
 }));
 
 app.post('/logout', route(async (req, res) => {
     const token = req.cookies[SESSION_COOKIE];
-    if (typeof token === 'string') db.dropSession(hashToken(token));
+    if (typeof token === 'string') await db.dropSession(hashToken(token));
     res.clearCookie(SESSION_COOKIE, cookieOptions);
     return { valid: false };
+}));
+
+// Онлайн: эзэн Vercel-ийн тохиргоонд өөрөө бичсэн кодоороо админаа үүсгэнэ. Нэг код нэг удаа ажиллана.
+const setupByIp = limiter('setup-ip', 10, 60 * MINUTE);
+const setupByAll = limiter('setup', 60, 60 * MINUTE);
+
+app.post('/setup', smallJson, route(async (req, res) => {
+    if (setupCode.length < MIN_SETUP_CODE) throw httpError(403, `Vercel дээр ADMIN_SETUP_CODE-г ${MIN_SETUP_CODE}-оос дээш тэмдэгтээр тохируулаад дахин Deploy хийнэ үү`);
+    const { code, name, email, password } = req.body ?? {};
+    if (typeof code !== 'string' || !code.trim() || code.length > 200) throw httpError(400, "Тохируулах кодоо оруулна уу");
+    if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
+    const problem = checkEmail(email) || checkPassword(password);
+    if (problem) throw httpError(400, problem);
+    await setupByIp.use(req.ip);
+    await setupByAll.use('');
+    if (!sameCode(code.trim(), setupCode)) throw httpError(403, "Код буруу байна");
+    const user = { name: name.trim(), email: normalizeEmail(email), passwordHash: await hashPassword(password) };
+    if (!await db.saveFirstAdmin(user, hashToken(setupCode))) {
+        throw httpError(409, "Энэ код ашиглагдсан. Vercel дээр шинэ код тохируулаад дахин Deploy хийнэ үү");
+    }
+    res.status(201);
+    return { created: true };
 }));
 
 //Хоол нэмэх хэсэг. Унших нь нээлттэй, өөрчлөх нь зөвхөн админд.
@@ -253,36 +301,39 @@ app.post('/food', adminWrite, route(async (req) => {
 app.put('/update/:id', adminWrite, route(async (req) => {
     const id = parseId(req.params.id);
     const food = parseFood(req.body);
-    return writeWithImage(req.body?.image, (image) => requireRow(db.update(id, { ...food, image })));
+    return writeWithImage(req.body?.image, (image) => db.update(id, { ...food, image }).then(requireRow));
 }));
 
 app.put('/available/:id', requireAdmin, smallJson, route(async (req) => {
     const id = parseId(req.params.id);
     if (typeof req.body?.available !== 'boolean') throw httpError(400, "Төлөв буруу байна");
-    return requireRow(db.setAvailable(id, req.body.available));
+    return requireRow(await db.setAvailable(id, req.body.available));
 }));
 
-app.delete('/delete/:id', requireAdmin, route(async (req) => requireRow(db.remove(parseId(req.params.id)))));
+app.delete('/delete/:id', requireAdmin, route(async (req) => {
+    const result = requireRow(await db.remove(parseId(req.params.id)));
+    await images.tidy().catch((e) => console.error(e));
+    return result;
+}));
 
 //Захиалга. Илгээх нь нээлттэй, харах, төлөв солих нь зөвхөн админд.
-const orderByIp = createLimiter(30, 15 * MINUTE);
+const orderByIp = limiter('order', 30, 15 * MINUTE);
 
 app.post('/orders', smallJson, route(async (req, res) => {
     const { order, total: shownTotal } = parseOrder(req.body);
-    if (orderByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
-    const saved = db.createOrder(order, (total, foods) => {
+    await orderByIp.use(req.ip);
+    const saved = await db.createOrder(order, (total, foods) => {
         if (foods.some(({ food }) => !food?.available) || Math.abs(total - shownTotal) > 0.005) {
             throw httpError(409, "Цэс өөрчлөгдсөн байна. Сагсаа шалгаад дахин илгээнэ үү");
         }
     });
-    orderByIp.add(req.ip);
     res.status(201);
     return saved;
 }));
 
 // Түлхүүрийг зөвхөн захиалга илгээсэн хөтөч мэднэ
 app.get('/orders/track/:key', route(async (req) => {
-    const order = db.trackOrder(req.params.key);
+    const order = await db.trackOrder(req.params.key);
     if (!order) throw httpError(404, "Захиалга олдсонгүй");
     return order;
 }));
@@ -298,13 +349,13 @@ app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
     const valid = (status === undefined || STATUSES.includes(status)) && optionalFlag(accepted) && optionalFlag(paid)
         && [status, accepted, paid].some((value) => value !== undefined);
     if (!valid) throw httpError(400, "Төлөв буруу байна");
-    const result = db.updateOrder(id, { status, accepted, paid });
+    const result = await db.updateOrder(id, { status, accepted, paid });
     if (result.affectedRows === 0) throw httpError(404, "Захиалга олдсонгүй");
     return result;
 }));
 
 //Санал хүсэлт. Илгээх нь нээлттэй, унших нь зөвхөн админд.
-const feedbackByIp = createLimiter(10, 60 * MINUTE);
+const feedbackByIp = limiter('feedback', 10, 60 * MINUTE);
 const LONGEST = { name: 100, subject: 200, message: 5000 };
 
 app.post('/feedback', express.json({ limit: '30kb' }), route(async (req, res) => {
@@ -316,9 +367,8 @@ app.post('/feedback', express.json({ limit: '30kb' }), route(async (req, res) =>
         if (value.length > LONGEST[key]) throw httpError(400, "Бичвэр хэт урт байна");
         return [key, value.trim()];
     }));
-    if (feedbackByIp.blocked(req.ip)) throw httpError(429, TOO_MANY);
-    feedbackByIp.add(req.ip);
-    db.addFeedback({ ...texts, email: email.trim() });
+    await feedbackByIp.use(req.ip);
+    await db.addFeedback({ ...texts, email: email.trim() });
     res.status(201);
     return { created: true };
 }));
@@ -328,23 +378,27 @@ app.get('/feedback', requireAdmin, route(async () => db.feedback()));
 app.put('/feedback/:id', requireAdmin, smallJson, route(async (req) => {
     const id = parseId(req.params.id);
     if (typeof req.body?.seen !== 'boolean') throw httpError(400, "Төлөв буруу байна");
-    const result = db.setSeen(id, req.body.seen);
+    const result = await db.setSeen(id, req.body.seen);
     if (result.affectedRows === 0) throw httpError(404, "Санал олдсонгүй");
     return result;
 }));
 
-app.get('/stats', requireAdmin, route(async () => {
-    const now = new Date();
-    return db.stats([6, 5, 4, 3, 2, 1, 0].map((ago) => (
-        new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago).getTime()
-    )));
+app.get('/stats', requireAdmin, route(async (req) => {
+    // Онлайн сервер UTC цагаар ажилладаг тул өдрийн эхлэлийг админы хөтчийн цагаар тооцно
+    const { offset = String(new Date().getTimezoneOffset()) } = req.query;
+    if (typeof offset !== 'string' || !/^-?\d{1,3}$/.test(offset)) throw httpError(400, "Цагийн бүс буруу байна");
+    const shift = Number(offset) * MINUTE;
+    const day = 24 * 60 * MINUTE;
+    const today = Math.floor((Date.now() - shift) / day) * day + shift;
+    return db.stats([6, 5, 4, 3, 2, 1, 0].map((ago) => today - ago * day));
 }));
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     if (err.publicMessage) return res.status(err.status).json({ message: err.publicMessage });
     if (err.type === 'entity.too.large') return res.status(413).json({ message: "Илгээсэн өгөгдөл хэт том байна" });
-    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ message: "Хүсэлт буруу байна" });
+    const status = err.status ?? err.statusCode;
+    if (status >= 400 && status < 500) return res.status(status).json({ message: "Хүсэлт буруу байна" });
     console.error(err);
     res.status(500).json({ message: "Серверийн алдаа гарлаа" });
 });

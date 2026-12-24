@@ -14,7 +14,7 @@ import shrinkImage from "./shrink-image";
 jest.mock("./api", () => ({
   ...jest.requireActual("./api"),
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
-  deleteFood: jest.fn(), signup: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
+  deleteFood: jest.fn(), signup: jest.fn(), setupAdmin: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
   createOrder: jest.fn(), getOrders: jest.fn(), updateOrder: jest.fn(), sendFeedback: jest.fn(), getFeedback: jest.fn(), setFeedbackSeen: jest.fn(), getStats: jest.fn(),
   getWaiting: jest.fn(), trackOrder: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
 }));
@@ -575,26 +575,60 @@ test("ширээнээсээ бэлнээр захиалахад төлбөри�
   expect(screen.getByText("Ширээ: 5")).toBeInTheDocument();
 });
 
-describe("онлайн хаяг дээр сервергүй үед", () => {
+describe("онлайн хаяг дээр", () => {
+  const mocked = jest.requireMock("./api");
+  const realUrl = mocked.API_URL;
+  beforeEach(() => { mocked.API_URL = "/api"; });
+  afterEach(() => { mocked.API_URL = realUrl; });
+
+  test("картын туршилтын хуудас гарахгүй", async () => {
+    localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
+    open("/card");
+    await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.queryByRole("radio", { name: /Карт/ })).not.toBeInTheDocument();
+  });
+
+  test("эзэн кодоороо эхний админаа үүсгэнэ", async () => {
+    api.getSession.mockResolvedValue(GUEST);
+    api.setupAdmin.mockRejectedValueOnce({ response: { data: { message: "Код буруу байна" } } }).mockResolvedValue({});
+    open("/setup");
+    await screen.findByRole("heading", { level: 1, name: "Эхний админ үүсгэх" });
+    click("button", "Админ үүсгэх");
+    expect(screen.getByText("Тохируулах кодоо оруулна уу.")).toBeInTheDocument();
+    expect(api.setupAdmin).not.toHaveBeenCalled();
+    type("Тохируулах код", " my-long-code ");
+    type("Нэр", "Эзэн");
+    type("Имэйл", "owner@example.com");
+    type("Нууц үг", "Abcdefg1");
+    click("button", "Админ үүсгэх");
+    expect(await screen.findByText("Код буруу байна")).toBeInTheDocument();
+    click("button", "Админ үүсгэх");
+    expect(await screen.findByRole("heading", { level: 1, name: "Нэвтрэх" })).toBeInTheDocument();
+    expect(api.setupAdmin).toHaveBeenLastCalledWith({ code: "my-long-code", name: "Эзэн", email: "owner@example.com", password: "Abcdefg1" });
+  });
+});
+
+describe("онлайнд мэдээллийн сан холбогдоогүй үед", () => {
   const mocked = jest.requireMock("./api");
   const realUrl = mocked.API_URL;
   beforeEach(() => {
-    mocked.API_URL = null;
-    api.getFoods.mockRejectedValue(new Error("no server"));
-    api.getSession.mockRejectedValue(new Error("no server"));
+    mocked.API_URL = "/api";
+    api.getFoods.mockRejectedValue(new Error("no database"));
+    api.getSession.mockResolvedValue({ off: true });
   });
   afterEach(() => { mocked.API_URL = realUrl; });
 
   test("цэс нээгдэж, захиалга авахгүйг хэлнэ", async () => {
     open("/");
     fireEvent.click(await screen.findByRole("button", { name: "Сагсанд нэмэх, Цуйван" }));
-    expect(screen.getByText(/Үзүүлэх хувилбар/)).toBeInTheDocument();
+    expect(await screen.findByText(/Үзүүлэх хувилбар/)).toBeInTheDocument();
     click("link", "Сагс, 1 хоол");
     fireEvent.click(await screen.findByRole("link", { name: "Захиалга баталгаажуулах" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Энэ хэсэг хараахан нээгдээгүй" })).toBeInTheDocument();
   });
 
-  test.each(["/qpay", "/card", "/feedback", "/login", "/signup", "/my-orders", "/adminb"])("%s хаалттай", async (path) => {
+  test.each(["/qpay", "/card", "/feedback", "/login", "/signup", "/setup", "/my-orders", "/adminb"])("%s хаалттай", async (path) => {
     open(path);
     expect(await screen.findByRole("heading", { level: 1, name: "Энэ хэсэг хараахан нээгдээгүй" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Qpay QR код" })).not.toBeInTheDocument();
@@ -604,5 +638,5 @@ describe("онлайн хаяг дээр сервергүй үед", () => {
 test("серверийн хаягийг зөвхөн компьютер, дотоод сүлжээнд таамаглана", () => {
   expect(api.serverUrl("localhost")).toBe("http://localhost:8081");
   expect(api.serverUrl("192.168.1.5")).toBe("http://192.168.1.5:8081");
-  expect(api.serverUrl("food-restaurand.vercel.app")).toBeNull();
+  expect(api.serverUrl("food-restaurand.vercel.app")).toBe("/api");
 });

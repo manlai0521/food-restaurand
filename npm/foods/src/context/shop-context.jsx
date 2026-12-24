@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { API_URL, createOrder, foodImageUrl, getFoods } from "../api";
+import { createOrder, foodImageUrl, getFoods } from "../api";
 import { PRODUCTS } from "../products";
 import { loadContact, loadOrders, rememberOrder, saveContact } from "./saved-orders";
 import { CART_KEY, clampCount, loadCart, parseCart, saveCart } from "./saved-cart";
@@ -22,10 +22,6 @@ export const ShopContextProvider = ({ children }) => {
   latestCart.current = cartItems;
 
   const loadMenu = useCallback(async () => {
-    if (!API_URL) { // онлайн үзүүлэх хувилбар: жишээ цэс хэвээр
-      setMenuLoading(false);
-      return;
-    }
     try {
       const foods = await getFoods();
       // Цэснээс устсан, эсвэл дууссан хоолыг сагснаас хасна. Сервер хариулаагүй үед юу ч хасахгүй.
