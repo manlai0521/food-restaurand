@@ -12,7 +12,7 @@ import NeedsServer, { PreviewNotice } from "./ui/NeedsServer";
 import NotFound from "./ui/NotFound";
 import RequireAdmin from "./ui/RequireAdmin";
 import ScrollToTop from "./ui/ScrollToTop";
-import WaitForMenu from "./ui/WaitForMenu";
+import WaitForMenu, { SampleMenuNotice } from "./ui/WaitForMenu";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
 import Food from "./pages/shop/food";
@@ -48,7 +48,7 @@ function App() {
           <Navbar />
           <PreviewNotice />
           <Routes>
-            <Route path="/" element={<Shop />} />
+            <Route path="/" element={<><SampleMenuNotice /><Shop /></>} />
             <Route path="/products" element={<Navigate to="/" replace />} />
             <Route element={<WaitForMenu />}>
               <Route path="/food/:id" element={<Food />} />
@@ -57,7 +57,7 @@ function App() {
             <Route path="/visitor" element={<Visitor />} />
             <Route path="/choose" element={<Choose />} />
             <Route element={<NeedsServer />}>
-              <Route element={<WaitForMenu />}>
+              <Route element={<WaitForMenu realPrices />}>
                 <Route path="/option" element={<Option />} />
                 <Route path="/card" element={<Card />} />
                 <Route path="/qpay" element={<Qpay />} />

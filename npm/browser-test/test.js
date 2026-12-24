@@ -34,7 +34,11 @@ const api = createApp(db, { uploadsDir: path.join(temp, 'uploads'), lan: true })
 const { createClient } = createRequire(new URL('../server/package.json', import.meta.url))('@libsql/client');
 const code = randomBytes(12).toString('hex');
 const vercel = { TURSO_DATABASE_URL: '', ADMIN_SETUP_CODE: code };
-const onlineApi = createHandler(vercel, { secureCookie: false, connect: () => createClient({ url: `file:${path.join(temp, 'online.db')}` }) });
+let databaseDown = true;
+const onlineApi = createHandler(vercel, { secureCookie: false, connect: () => {
+    if (databaseDown) throw new Error('туршилт: сан унтраатай');
+    return createClient({ url: `file:${path.join(temp, 'online.db')}` });
+} });
 const ONLINE = 'http://food.example:19006';
 const site = createServer((req, res) => {
     if (req.headers.host === new URL(ONLINE).host && req.url.startsWith('/api/')) return onlineApi(req, res);
@@ -270,6 +274,95 @@ async function setup(page, shot) {
     await page.getByRole('heading', { level: 1, name: 'Нэвтрэх' }).waitFor();
 }
 
+// Сан холбогдсон ч түр ажиллахгүй: жишээ үнийг бодит мэт харуулж, төлбөр авахгүй. Сэргэхэд хуудсыг дахин ачаалалгүй үргэлжилнэ.
+async function onlineDown(page, shot) {
+    await page.goto(page.site);
+    await page.getByText(/Жишээ цэс, үнэ харагдаж байна/).waitFor();
+    await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).click();
+    await shot('1-menu');
+    await page.getByRole('link', { name: 'Сагс, 1 хоол' }).click();
+    await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
+    await page.getByText(/Төлбөр битгий шилжүүлээрэй/).waitFor();
+    await shot('2-no-order');
+    databaseDown = false;
+    await page.getByRole('button', { name: 'Дахин оролдох' }).click();
+    await page.getByRole('heading', { name: 'Захиалга баталгаажуулах' }).waitFor();
+    await page.getByLabel('Утасны дугаар').waitFor();
+}
+
+// Хамгийн жижиг iPhone, урт нэр, том үнэ: хуудас бүр багтах ёстой
+async function small(page, shot) {
+    const SITE = page.site;
+    const dish = 'Гурилтайшөлтэйхуурсанмахтайбуузнуудынбагц гэрийн аргаар хийсэн шинэ ногоотой том порц';
+    await page.goto(`${SITE}/login`);
+    await shot('login');
+    await page.getByLabel('Имэйл').fill('owner@example.com');
+    await page.getByLabel('Нууц үг', { exact: true }).fill(password);
+    await page.locator('form').getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
+    await page.getByRole('heading', { name: 'Админ тойм' }).waitFor();
+    await page.goto(`${SITE}/create`);
+    await page.getByLabel(/Хоолны нэр/).fill(dish);
+    await page.getByLabel(/Үнэ/).fill('1234567');
+    await page.getByLabel(/Хоолны орц/).fill('Сонгино, үхрийн мах, халуун ногоо, гурил, өндөг, сармис, лууван');
+    const picture = Buffer.from(await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 300, height: 200 }).toDataURL('image/png').split(',')[1]), 'base64');
+    await page.getByLabel('Хоолны зураг').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: picture });
+    await page.getByRole('button', { name: 'Зураг солих' }).waitFor();
+    await page.locator('form').getByRole('button', { name: 'Хоол нэмэх' }).click();
+    await page.getByText(/нэмэгдлээ/).waitFor();
+    // Засахад зураг нь алга болохгүй
+    await page.getByRole('link', { name: `Засах: ${dish}` }).click();
+    await page.getByLabel(/Үнэ/).fill('7654321');
+    await page.getByRole('button', { name: 'Хадгалах' }).click();
+    await page.getByText(/хадгалагдлаа/).waitFor();
+    const saved = page.getByRole('img', { name: dish });
+    await saved.scrollIntoViewIfNeeded();
+    await page.waitForFunction((img) => img.complete && img.naturalWidth === 300, await saved.elementHandle());
+    await page.getByRole('link', { name: `Харах: ${dish}` }).click();
+    await page.getByRole('heading', { level: 1, name: dish }).waitFor();
+    const id = new URL(page.url()).pathname.split('/').pop();
+    await shot('read', { full: true });
+
+    // Зочин болж 99 ширхгийг захиална
+    await page.goto(`${SITE}/food/${id}`);
+    await page.getByRole('button', { name: `Сагсанд нэмэх, ${dish}` }).click();
+    await page.getByLabel(`${dish}: тоо ширхэг`).fill('99');
+    await page.getByLabel(`${dish}: тоо ширхэг`).press('Enter');
+    await page.getByText('99 хоол, 757,777,779₮').waitFor();
+    await shot('dish', { full: true });
+    for (const address of ['', '/cart']) {
+        await page.goto(SITE + address);
+        await page.getByText(/757,777,779₮/).first().waitFor();
+        await shot(address ? 'cart' : 'home', { full: true });
+    }
+    await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
+    await page.getByLabel(/Ширээнд/).check();
+    await page.getByLabel(/Бэлнээр/).check();
+    await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
+    await page.getByText('Утасны дугаараа 8 оронтой оруулна уу.').waitFor();
+    await shot('form-errors', { full: true });
+    await page.getByLabel('Ширээний дугаар').fill('12345678901234567890');
+    await page.getByLabel('Нэр').fill('МашУртНэртэйЗочинМашУртНэртэйЗочинМашУртНэртэйЗочин');
+    await page.getByLabel('Утасны дугаар').fill('+976 9911-2233');
+    await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
+    await page.getByRole('heading', { name: 'Захиалга илгээгдлээ' }).waitFor();
+    await shot('sent');
+    for (const address of ['/my-orders', '/orders', '/adminb', '/piechart', '/form', '/messages', `/edit/${id}`, '/feedback', '/signup', '/setup', '/nothing']) {
+        await page.goto(SITE + address);
+        await page.getByRole('heading', { level: 1 }).waitFor();
+        await page.getByRole('status').waitFor({ state: 'detached' });
+        await shot(address.split('/')[1], { full: true });
+    }
+    await page.goto(`${SITE}/form`);
+    await page.getByRole('button', { name: `Устгах: ${dish}` }).click();
+    await page.getByRole('dialog').waitFor();
+    await shot('delete');
+    await page.getByRole('dialog').getByRole('button', { name: 'Устгах' }).click();
+    await page.getByText(/устлаа/).waitFor();
+    // Устсан хоолтой захиалга, анализ хэвээр
+    await page.goto(`${SITE}/piechart`);
+    await page.getByText(/99 ширхэг/).waitFor();
+}
+
 const iphone = { ...devices['iPhone 14'], defaultBrowserType: undefined };
 const phone = isWebkit ? iphone : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const desktop = { viewport: { width: 1280, height: 800 } };
@@ -279,10 +372,13 @@ if (!isWebkit) await visit('desktop', desktop, visitor);
 await visit(`admin-${prefix}`, phone, admin);
 if (!isWebkit) await visit('admin-desktop', desktop, admin);
 
+await visit(`small-${prefix}`, { ...phone, ...(isWebkit && devices['iPhone SE']), viewport: { width: 320, height: 568 }, defaultBrowserType: undefined }, small);
 if (!isWebkit) await visit('install', { ...phone, site: HOME }, installable);
 if (!isWebkit) {
     await visit('online', { ...phone, site: ONLINE, expected: /503/ }, online);
     vercel.TURSO_DATABASE_URL = 'libsql://connected';
+    // Сайт алдааг өөрөө бас бичдэг. Угсарсан кодод AxiosError нэр нь ганц үсэг болсон байдаг.
+    await visit('online-down', { ...phone, site: ONLINE, expected: /503|^\w{1,2}$/ }, onlineDown);
     await visit('online-setup', { ...phone, site: ONLINE }, setup);
     await visit('online-visitor', { ...phone, site: ONLINE }, visitor);
     await visit('online-admin', { ...phone, site: ONLINE }, admin);

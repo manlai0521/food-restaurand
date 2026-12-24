@@ -55,7 +55,7 @@ function parseOrder(body) {
     const { key, name, phone, note = '', table = '', payment, items, total } = body ?? {};
     if (typeof key !== 'string' || !/^[\w-]{32,64}$/.test(key)) throw httpError(400, "Хүсэлт буруу байна");
     if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
-    if (typeof phone !== 'string' || !/^\+?[\d\s-]{8,20}$/.test(phone.trim())) throw httpError(400, "Утасны дугаараа зөв оруулна уу");
+    if (typeof phone !== 'string' || !/^\+?[\d\s-]{8,20}$/.test(phone.trim()) || phone.replace(/\D/g, '').length < 8) throw httpError(400, "Утасны дугаараа зөв оруулна уу");
     if (typeof note !== 'string' || note.length > 500) throw httpError(400, "Тэмдэглэл 500 тэмдэгтээс хэтрэхгүй");
     // Хоосон бол зочин өөрөө очиж авна
     if (typeof table !== 'string' || table.length > 20) throw httpError(400, "Ширээний дугаар буруу байна");

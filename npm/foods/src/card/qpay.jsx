@@ -20,7 +20,7 @@ function Qpay() {
   return (
     <NeedsContact>
       <Page title="Qpay" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="sm">
-        {empty ? <EmptyCart /> : (
+        {empty ? <EmptyCart failure={failure} /> : (
           <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
             <Box sx={{ bgcolor: "common.white", p: 3, borderRadius: 5, width: "100%", maxWidth: 328 }}>
               <Box component="img" src={qrCode} alt="Qpay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />

@@ -640,3 +640,207 @@ test("серверийн хаягийг зөвхөн компьютер, дот�
   expect(api.serverUrl("192.168.1.5")).toBe("http://192.168.1.5:8081");
   expect(api.serverUrl("food-restaurand.vercel.app")).toBe("/api");
 });
+
+// Сервер ажиллахгүй, цэс өөрчлөгдсөн, холболт тасарсан үеийн тестүүд
+const failWith = (status, message) => ({ response: { status, data: { message } } });
+const fillCart = (items = { 7: 2 }) => localStorage.setItem(CART_KEY, JSON.stringify(items));
+const saveGuest = () => sessionStorage.setItem("food-contact", JSON.stringify({ name: "Бат", phone: "99112233", note: "", table: "" }));
+
+test.each(["/option", "/qpay", "/card"])("цэс ачаалагдаагүй бол %s жишээ үнээр төлүүлэхгүй, дахин оролдоход нээгдэнэ", async (path) => {
+  fillCart({ [PRODUCTS[0].id]: 1 });
+  saveGuest();
+  api.getFoods.mockRejectedValue(failWith(503, "Мэдээллийн сантай холбогдсонгүй"));
+  open(path);
+  expect(await screen.findByText(/Төлбөр битгий шилжүүлээрэй/)).toBeInTheDocument();
+  expect(screen.queryByRole("img", { name: "Qpay QR код" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Нийт төлбөр/)).not.toBeInTheDocument();
+  api.getFoods.mockResolvedValue([{ ...FOOD, id: PRODUCTS[0].id, price: 9000 }]);
+  click("button", "Дахин оролдох");
+  expect(await screen.findByText("Нийт төлбөр: 9,000₮")).toBeInTheDocument();
+});
+
+test("цэс ачаалагдаагүйг зочинд хэлж, дахин оролдоход жинхэнэ цэс гарна", async () => {
+  api.getFoods.mockRejectedValue(new Error("offline"));
+  open("/");
+  expect(await screen.findByText(/Жишээ цэс, үнэ харагдаж байна/)).toBeInTheDocument();
+  api.getFoods.mockResolvedValue([FOOD]);
+  click("button", "Дахин оролдох");
+  expect(await screen.findByRole("heading", { level: 3, name: "Хуушуур" })).toBeInTheDocument();
+  expect(screen.queryByText(/Жишээ цэс, үнэ/)).not.toBeInTheDocument();
+});
+
+test("нэг удаа ачаалагдсан цэс дараа нь холболт тасарсан ч хэвээр үлдэнэ", async () => {
+  api.getFoods.mockResolvedValue([FOOD]);
+  open("/cart");
+  await screen.findByText("Захиалга хоосон байна");
+  api.getFoods.mockRejectedValue(new Error("offline"));
+  click("link", "Цэс үзэх");
+  await waitFor(() => expect(api.getFoods).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(screen.getByRole("heading", { level: 3, name: "Хуушуур" })).toBeInTheDocument();
+  expect(screen.queryByText(/Жишээ цэс, үнэ/)).not.toBeInTheDocument();
+});
+
+test("хариу ирээгүй захиалгыг хуудас дахин ачаалаад илгээхэд хоёр дахь захиалга үүсэхгүй", async () => {
+  await openQpay();
+  api.createOrder.mockRejectedValueOnce(new Error("timeout")); // сервер хадгалсан, хариу нь замдаа алга болсон
+  click("button", "Захиалга илгээх");
+  await screen.findByText(/сагс хэвээр байна/);
+  reload("/qpay");
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+  await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
+  const [[first], [second]] = api.createOrder.mock.calls;
+  expect(second).toEqual(first);
+});
+
+test("өөр захиалга, мөн амжилттай илгээсний дараах ижил захиалга шинэ түлхүүртэй", async () => {
+  const sendOne = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+    await act(async () => {});
+  };
+  saveGuest();
+  fillCart({ 7: 2 });
+  api.createOrder.mockRejectedValueOnce(new Error("timeout"));
+  open("/qpay");
+  await sendOne();
+  cleanup();
+  fillCart({ 7: 3 });
+  open("/qpay");
+  await sendOne();
+  cleanup();
+  fillCart({ 7: 3 });
+  open("/qpay");
+  await sendOne();
+  expect(new Set(api.createOrder.mock.calls.map(([order]) => order.key)).size).toBe(3);
+});
+
+test.each(["/qpay", "/option"])("%s дээр сүүлийн хоол нь дууссан бол яагаад илгээгдээгүйг хэлнэ", async (path) => {
+  fillCart();
+  saveGuest();
+  open(path);
+  const message = "Цэс өөрчлөгдсөн байна. Сагсаа шалгаад дахин илгээнэ үү";
+  if (path === "/option") fireEvent.click(await screen.findByRole("radio", { name: /Бэлнээр/ }));
+  api.createOrder.mockRejectedValueOnce(failWith(409, message));
+  api.getFoods.mockResolvedValue([{ ...FOOD, available: 0 }]);
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+  expect(await screen.findByText("Захиалга хоосон байна")).toBeInTheDocument();
+  expect(screen.getByText(new RegExp(message))).toBeInTheDocument();
+  expect(screen.queryByText(/сагс хэвээр/)).not.toBeInTheDocument(); // сагс өөрчлөгдсөн
+});
+
+test("утасны дугаарт 8 цифр байхгүй бол илгээхгүй", async () => {
+  fillCart();
+  open("/option");
+  await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
+  type("Нэр", "Бат");
+  for (const wrong of ["", "991122", "9911 22-3", "--------", "+(976) 99", "утас 99112233"]) {
+    type("Утасны дугаар", wrong);
+    click("button", "Үргэлжлүүлэх");
+    expect(screen.getByText("Утасны дугаараа 8 оронтой оруулна уу.")).toBeInTheDocument();
+  }
+  type("Утасны дугаар", "+976 9911-2233");
+  click("button", "Үргэлжлүүлэх");
+  expect(await screen.findByRole("heading", { level: 1, name: "Qpay" })).toBeInTheDocument();
+});
+
+test("нэр, үнэ нь адил хоёр хоолтой захиалга админд бүтнээрээ харагдана", async () => {
+  api.getOrders.mockResolvedValue([{ ...ORDER, items: [{ name: "Бууз", price: 10, count: 1 }, { name: "Бууз", price: 10, count: 3 }] }]);
+  open("/orders");
+  expect(await screen.findByText("3 ×")).toBeInTheDocument();
+  expect(screen.getByText("1 ×")).toBeInTheDocument();
+  expect(console.error.mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith("Warning"))).toEqual([]);
+});
+
+test("сагсанд 99-өөс олон хоол орохгүй, 0 бичвэл хасагдана", async () => {
+  fillCart({ 7: 98 });
+  open("/cart");
+  const plus = await screen.findByRole("button", { name: "Хуушуур: нэгийг нэмэх" });
+  fireEvent.click(plus);
+  expect(plus).toBeDisabled();
+  expect(savedCart()).toEqual({ 7: 99 });
+  const count = screen.getByLabelText("Хуушуур: тоо ширхэг");
+  fireEvent.change(count, { target: { value: "-3.5a7" } });
+  expect(count).toHaveValue("35");
+  fireEvent.change(count, { target: { value: "0" } });
+  fireEvent.keyDown(count, { key: "Enter" });
+  expect(screen.getByText("Захиалга хоосон байна")).toBeInTheDocument();
+  expect(savedCart()).toEqual({});
+});
+
+test("сагснаас нэг хоолыг хасахад бусад нь үлдэж, нийт дүн шинэчлэгдэнэ", async () => {
+  fillCart({ 7: 2, 8: 1 });
+  api.getFoods.mockResolvedValue([FOOD, { ...FOOD, id: 8, productName: "Бууз", price: 1000.5 }]);
+  open("/cart");
+  expect(await screen.findByText("Нийт төлбөр: 1,024.5₮")).toBeInTheDocument();
+  click("button", "Хуушуур: захиалгаас хасах");
+  expect(screen.getByText("Нийт төлбөр: 1,000.5₮")).toBeInTheDocument();
+  expect(savedCart()).toEqual({ 8: 1 });
+});
+
+test("ачаалагдаагүй зургийн оронд дүрс гарч, шинэ зураг ирвэл түүнийг харуулна", async () => {
+  api.getFoods.mockResolvedValue([{ ...FOOD, productImage: "/uploads/a.png" }]);
+  open("/food/7");
+  const picture = await screen.findByRole("img", { name: "Хуушуур" });
+  expect(picture).toHaveAttribute("src", `${api.API_URL}/uploads/a.png`);
+  fireEvent.error(picture);
+  expect(screen.getByRole("img", { name: "Хуушуур" }).tagName).toBe("DIV");
+  api.getFoods.mockResolvedValue([{ ...FOOD, productImage: "/uploads/b.png" }]);
+  fireEvent.click(screen.getAllByRole("link", { name: "Хоолны цэс" }).at(-1));
+  await waitFor(() => expect(screen.getAllByRole("img", { name: "Хуушуур" })[0]).toHaveAttribute("src", `${api.API_URL}/uploads/b.png`));
+});
+
+test("админы өөрчлөлт хадгалагдаагүй бол хуучин төлөв үлдэж, мэдэгдэнэ", async () => {
+  open("/orders");
+  api.updateOrder.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(await screen.findByRole("button", { name: "Хүлээн авах: захиалга 4" }));
+  expect(await screen.findByText("Төлөвийг сольж чадсангүй. Дахин оролдоно уу.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Хүлээн авах: захиалга 4" })).toBeEnabled();
+  cleanup();
+  open("/form");
+  api.setFoodAvailable.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(await screen.findByLabelText("Захиалж болно: Хуушуур"));
+  expect(await screen.findByText("Төлөвийг сольж чадсангүй. Дахин оролдоно уу.")).toBeInTheDocument();
+  cleanup();
+  api.updateFood.mockRejectedValueOnce(failWith(413, "Илгээсэн өгөгдөл хэт том байна"));
+  open("/edit/7");
+  fireEvent.click(await screen.findByRole("button", { name: "Хадгалах" }));
+  expect(await screen.findByText(/Оруулсан мэдээлэл хэвээр байна. Илгээсэн өгөгдөл хэт том/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Хоолны нэр/)).toHaveValue("Хуушуур");
+});
+
+test.each([["/adminb", "getStats"], ["/orders", "getOrders"], ["/messages", "getFeedback"], ["/piechart", "getStats"], ["/read/7", "getFood"]])(
+  "%s ачаалагдаагүй бол дахин оролдож болно", async (path, call) => {
+    api[call].mockRejectedValueOnce(failWith(500));
+    open(path);
+    fireEvent.click(await screen.findByRole("button", { name: "Дахин оролдох" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Дахин оролдох" })).not.toBeInTheDocument());
+  });
+
+test("сервер түр унтарсан бол админ хуудас нэвтрэх рүү биш, дахин оролдох руу хөтөлнө", async () => {
+  api.getSession.mockRejectedValueOnce(failWith(503));
+  open("/orders");
+  fireEvent.click(await screen.findByRole("button", { name: "Дахин оролдох" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Захиалгууд" })).toBeInTheDocument();
+});
+
+test("зочин эрхтэй хүнд админ хуудас нээгдэхгүй", async () => {
+  api.getSession.mockResolvedValue(VISITOR);
+  open("/orders");
+  expect(await screen.findByRole("heading", { name: "Зөвхөн админд нээлттэй" })).toBeInTheDocument();
+  expect(api.getOrders).not.toHaveBeenCalled();
+});
+
+test("админ үүсгэж байх үед буруу имэйл, сул нууц үгийг серверт илгээхгүй", async () => {
+  api.getSession.mockResolvedValue(GUEST);
+  open("/setup");
+  await screen.findByRole("heading", { level: 1, name: "Эхний админ үүсгэх" });
+  type("Тохируулах код", "my-long-code");
+  type("Нэр", "Эзэн");
+  type("Имэйл", "owner@example");
+  type("Нууц үг", "password");
+  click("button", "Админ үүсгэх");
+  expect(screen.getByLabelText("Имэйл")).toBeInvalid();
+  expect(screen.getByLabelText("Нууц үг")).toBeInvalid();
+  expect(screen.getByLabelText("Имэйл")).toHaveFocus();
+  expect(api.setupAdmin).not.toHaveBeenCalled();
+});

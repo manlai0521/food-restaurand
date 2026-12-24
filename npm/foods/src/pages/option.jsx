@@ -24,11 +24,12 @@ const CHOICES = [
 ];
 // npm/server/app.js дахь parseOrder-той ижил дүрэм.
 const PHONE = /^\+?[\d\s-]{8,20}$/;
+const isPhone = (text) => PHONE.test(text) && text.replace(/\D/g, "").length >= 8;
 
 function validate({ name, phone, table }, place) {
   const errors = {};
   if (!name.trim()) errors.name = "Нэрээ оруулна уу.";
-  if (!PHONE.test(phone.trim())) errors.phone = "Утасны дугаараа 8 оронтой оруулна уу.";
+  if (!isPhone(phone.trim())) errors.phone = "Утасны дугаараа 8 оронтой оруулна уу.";
   if (place === "table" && !table.trim()) errors.table = "Ширээний дугаараа оруулна уу.";
   return errors;
 }
@@ -108,7 +109,7 @@ export const Option = () => {
       title="Захиалга баталгаажуулах"
       maxWidth="sm"
     >
-      {empty ? <EmptyCart /> : (
+      {empty ? <EmptyCart failure={failure} /> : (
         <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
           <Card sx={{ p: 2.5 }}>
             <Box component="ul" aria-label="Захиалж байгаа хоол" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 0.75 }}>

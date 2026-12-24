@@ -59,7 +59,7 @@ export const Navbar = () => {
           <Box sx={{ flexGrow: 1 }} />
 
           <IconButton component={RouterLink} to="/cart" color="inherit" aria-label={`Сагс, ${count} хоол`}>
-            <Badge badgeContent={count} color="primary"><ShoppingBagOutlinedIcon /></Badge>
+            <Badge badgeContent={count} color="primary" sx={{ "& .MuiBadge-badge": { top: 3, right: 5 } }}><ShoppingBagOutlinedIcon /></Badge>
           </IconButton>
           <Button
             {...(user ? { onClick: handleLogout, variant: "outlined" } : { component: RouterLink, to: "/login", variant: "contained" })}

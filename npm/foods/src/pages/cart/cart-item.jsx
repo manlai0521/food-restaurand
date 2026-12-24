@@ -8,8 +8,10 @@ import FoodImage from "../../ui/FoodImage";
 import Page from "../../ui/Page";
 import { Stepper } from "../../ui/Stepper";
 
-export const EmptyCart = () => (
+// failure: илгээх үед сагсанд байсан бүх хоол дууссан бол шалтгаан нь
+export const EmptyCart = ({ failure }) => (
   <Stack spacing={3} sx={{ py: { xs: 4, md: 8 }, alignItems: "flex-start" }}>
+    {failure && <Alert severity="error">{failure}</Alert>}
     <Typography variant="h3" component="p">Захиалга хоосон байна</Typography>
     <Button component={RouterLink} to="/" variant="contained">Цэс үзэх</Button>
   </Stack>

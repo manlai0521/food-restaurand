@@ -51,8 +51,8 @@ function Order({ order, onChange }) {
       {place(order) && <Typography sx={{ fontWeight: 600 }}>{place(order)}</Typography>}
       {order.note && <Typography color="text.secondary">Тэмдэглэл: {order.note}</Typography>}
       <Box component="ul" sx={{ listStyle: "none", p: 0, my: 2, borderTop: 1, borderColor: "divider" }}>
-        {order.items.map((item) => (
-          <Stack key={item.name + item.price} component="li" direction="row" spacing={2} sx={{ py: 1, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
+        {order.items.map((item, index) => (
+          <Stack key={index} component="li" direction="row" spacing={2} sx={{ py: 1, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
             <span><b>{item.count} ×</b> {item.name}</span>
             <Box component="span" sx={{ whiteSpace: "nowrap" }}>{money(item.count * item.price)}</Box>
           </Stack>
