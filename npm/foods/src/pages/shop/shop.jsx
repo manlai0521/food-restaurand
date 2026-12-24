@@ -113,7 +113,7 @@ function Shop() {
         {menu.length > 0 && visible.length === 0 && (
           <Box role="status">
             <Typography color="text.secondary">«{search.trim()}» гэсэн хоол олдсонгүй.</Typography>
-            <Button color="secondary" sx={{ mt: 1, ml: -2.5 }} onClick={() => { setSearch(""); setType(ALL); }}>Бүх хоолыг харах</Button>
+            <Button color="secondary" sx={{ mt: 1, ml: { xs: -2, md: -2.5 } }} onClick={() => { setSearch(""); setType(ALL); }}>Бүх хоолыг харах</Button>
           </Box>
         )}
       </Box>

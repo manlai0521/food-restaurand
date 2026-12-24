@@ -2,9 +2,15 @@ import axios from "axios";
 import { MENU_IMAGES } from "./products";
 
 // npm/server/index.js сайттай нэг компьютер дээр ажиллана. Утаснаас 192.168.x.x хаягаар орсон ч серверээ олно.
-export const API_URL = `http://${window.location.hostname || "localhost"}:8081`;
+// Vercel зэрэг онлайн хаяг дээр сервер хараахан байхгүй: null.
+export const serverUrl = (hostname) => (/^(localhost|\d+(\.\d+){3})$/.test(hostname) ? `http://${hostname}:8081` : null);
+export const API_URL = serverUrl(window.location.hostname);
 
 const api = axios.create({ baseURL: API_URL, timeout: 8000, withCredentials: true });
+// Сервергүй үед хүсэлт сайтын өөрийнх нь хаяг руу очвол HTML хуудас амжилттай хариу мэт буцна. Тиймээс огт илгээхгүй.
+if (!API_URL) {
+  api.interceptors.request.use(() => Promise.reject({ response: { status: 503, data: { message: "Сервер холбогдоогүй байна." } } }));
+}
 
 // Нэвтрэлтийн хугацаа дуусвал (401) auth-context мэдэж, нэвтрэх хуудас руу илгээнэ.
 let signedOut = () => {};
