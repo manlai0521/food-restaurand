@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test app.test.js",
     "start": "nodemon index.js",
+    "start:lan": "nodemon index.js --lan",
     "create-admin": "node --disable-warning=ExperimentalWarning create-admin.js"
   },
   "keywords": [],

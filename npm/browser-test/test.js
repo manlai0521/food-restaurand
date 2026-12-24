@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright-core';
@@ -15,7 +15,11 @@ import { openDatabase } from '../server/db.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const build = path.join(here, '../foods/web-build');
 const shots = path.join(here, 'shots');
-const SITE = 'http://localhost:19006';
+const HOME = 'http://localhost:19006';
+// Утасны туршилтыг жинхэнэ утас шиг Wi-Fi хаягаар оруулна (start:lan)
+const wifi = Object.values(networkInterfaces()).flat().find(({ family, internal, address }) => family === 'IPv4' && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address));
+assert.ok(wifi, 'дотоод сүлжээний хаяг олдсонгүй');
+const WIFI = `http://${wifi.address}:19006`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 mkdirSync(shots, { recursive: true });
 
@@ -23,13 +27,13 @@ const temp = mkdtempSync(path.join(tmpdir(), 'food-browser-'));
 const db = openDatabase(path.join(temp, 'food.db'));
 const password = `${randomBytes(12).toString('hex')}aA1`;
 db.saveAdmin({ name: 'Эзэн', email: 'owner@example.com', passwordHash: await hashPassword(password) });
-const api = createApp(db, { uploadsDir: path.join(temp, 'uploads') }).listen(8081, 'localhost');
+const api = createApp(db, { uploadsDir: path.join(temp, 'uploads'), lan: true }).listen(8081, '0.0.0.0');
 const site = createServer((req, res) => {
-    const file = path.join(build, path.normalize(new URL(req.url, SITE).pathname));
+    const file = path.join(build, path.normalize(new URL(req.url, HOME).pathname));
     const found = file.startsWith(build) && existsSync(file) && statSync(file).isFile() ? file : path.join(build, 'index.html');
     res.setHeader('Content-Type', TYPES[path.extname(found)] || 'application/octet-stream');
     createReadStream(found).pipe(res);
-}).listen(19006, 'localhost');
+}).listen(19006, '0.0.0.0');
 
 const isWebkit = process.env.BROWSER === 'webkit';
 const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome' }));
@@ -59,6 +63,7 @@ async function visit(name, options, steps) {
     await context.route('https://api.emailjs.com/**', (route) => route.fulfill({ status: 200, body: 'OK', headers: { 'Access-Control-Allow-Origin': '*' } }));
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    page.site = options.isMobile ? WIFI : HOME;
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
     page.on('console', (message) => { if (message.type() === 'error') problems.push(`${name}: ${message.text()}`); });
     const shot = async (label, { full = false } = {}) => {
@@ -79,6 +84,7 @@ async function visit(name, options, steps) {
 }
 
 async function visitor(page, shot) {
+    const SITE = page.site;
     await page.goto(SITE);
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).waitFor();
     await shot('1-home');
@@ -107,7 +113,9 @@ async function visitor(page, shot) {
     await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
     await page.getByLabel('Нэр').fill('Жишээ Зочин');
     await page.getByLabel('Утасны дугаар').fill('9900 0000');
-    await page.getByLabel('Тэмдэглэл').fill('3-р ширээ');
+    await page.getByLabel('Тэмдэглэл').fill('Сонгиногүй');
+    await page.getByLabel(/Ширээнд/).check();
+    await page.getByLabel('Ширээний дугаар').fill('3');
     await shot('5-form', { full: true });
     await page.getByRole('button', { name: 'Үргэлжлүүлэх' }).click();
     await page.reload(); // банкны апп руу шилжээд буцаж ирсэн мэт
@@ -119,6 +127,18 @@ async function visitor(page, shot) {
     await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
     await page.getByText('Илгээгдсэн', { exact: true }).waitFor();
     await shot('8-status');
+    await page.getByText('Ширээ: 3').waitFor();
+    // Очиж аваад бэлнээр төлөх захиалга төлбөрийн хуудасгүй илгээгдэнэ
+    await page.goto(SITE);
+    await page.getByRole('button', { name: 'Сагсанд нэмэх, Americano', exact: true }).click();
+    await page.getByRole('link', { name: 'Сагс, 1 хоол' }).click();
+    await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
+    await page.getByLabel(/Очиж авах/).check();
+    await page.getByLabel(/Бэлнээр/).check();
+    await shot('8b-cash', { full: true });
+    await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
+    await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
+    await page.getByText(/бэлнээр төлнө/).waitFor();
     await page.goto(`${SITE}/feedback`);
     await page.getByLabel(/Нэр/).fill('Жишээ Зочин');
     await page.getByLabel(/Имэйл/).fill('guest@example.com');
@@ -130,6 +150,7 @@ async function visitor(page, shot) {
 }
 
 async function admin(page, shot, name) {
+    const SITE = page.site;
     const dish = `Туршилтын бууз ${name}`;
     await page.goto(`${SITE}/adminb`);
     await page.getByLabel('Имэйл').fill('owner@example.com');

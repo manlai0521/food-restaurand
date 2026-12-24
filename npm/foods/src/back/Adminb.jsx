@@ -3,7 +3,7 @@ import { Link as RouterLink, useOutletContext } from "react-router-dom";
 import { Alert, Box, Button, Card, Skeleton, Stack, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { getOrders, getStats } from "../api";
-import { dateTime, money } from "../format";
+import { dateTime, money, place } from "../format";
 import Page from "../ui/Page";
 import { Figure, figuresSx } from "./Piechart";
 
@@ -56,6 +56,7 @@ export function Adminb() {
               <Card key={order.id} component="li" sx={{ p: 2, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", overflowWrap: "anywhere" }}>
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 600 }}>№{order.id}, {order.customerName}</Typography>
+                  {place(order) && <Typography variant="body2">{place(order)}</Typography>}
                   <Typography variant="body2" color="text.secondary">
                     {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
                   </Typography>

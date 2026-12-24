@@ -32,7 +32,7 @@ function Qpay() {
               Утсаараа захиалж байгаа бол зургийг хадгалаад банкны аппаасаа сонгож уншуулна.
             </Typography>
             {failure && <Alert severity="error">{failure}</Alert>}
-            <Button variant="contained" size="large" onClick={send} disabled={saving}>
+            <Button variant="contained" size="large" onClick={() => send()} disabled={saving}>
               {saving ? "Илгээж байна…" : "Захиалга илгээх"}
             </Button>
           </Stack>

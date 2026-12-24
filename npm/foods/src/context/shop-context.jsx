@@ -15,7 +15,7 @@ export const ShopContextProvider = ({ children }) => {
   const [menuLoading, setMenuLoading] = useState(true); // зөвхөн анхны ачаалал
   const [cartItems, setCartItems] = useState(loadCart); // { хоолны id: тоо }
   const [someRemoved, setSomeRemoved] = useState(false);
-  const [contact, setContact] = useState(loadContact); // { name, phone, note }
+  const [contact, setContact] = useState(loadContact); // { name, phone, note, table }
   const [myOrders, setMyOrders] = useState(loadOrders);
   const lastOrder = useRef({}); // тасарсан хүсэлтийг давтахад хоёр захиалга үүсгэхгүй
   const latestCart = useRef(cartItems);
@@ -65,9 +65,9 @@ export const ShopContextProvider = ({ children }) => {
     const getTotalCartAmount = () =>
       cartProducts.reduce((sum, product) => sum + cartItems[product.id] * product.price, 0);
 
-    const placeOrder = async (payment) => {
+    const placeOrder = async (payment, details = contact) => {
       const content = {
-        ...contact,
+        ...details,
         payment,
         items: cartProducts.map(({ id }) => ({ id, count: cartItems[id] })),
         total: getTotalCartAmount(),

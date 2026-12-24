@@ -3,6 +3,7 @@ import cors from 'cors'
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { isIPv4 } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -48,15 +49,17 @@ function parseFood(body) {
     return { name: name.trim(), price: priceNumber, type, description };
 }
 
-const PAYMENTS = ["qpay", "card"];
+const PAYMENTS = ["qpay", "card", "cash"];
 const STATUSES = ["new", "done", "cancelled"];
 
 function parseOrder(body) {
-    const { key, name, phone, note = '', payment, items, total } = body ?? {};
+    const { key, name, phone, note = '', table = '', payment, items, total } = body ?? {};
     if (typeof key !== 'string' || !/^[\w-]{32,64}$/.test(key)) throw httpError(400, "Хүсэлт буруу байна");
     if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, "Нэрээ оруулна уу");
     if (typeof phone !== 'string' || !/^\+?[\d\s-]{8,20}$/.test(phone.trim())) throw httpError(400, "Утасны дугаараа зөв оруулна уу");
     if (typeof note !== 'string' || note.length > 500) throw httpError(400, "Тэмдэглэл 500 тэмдэгтээс хэтрэхгүй");
+    // Хоосон бол зочин өөрөө очиж авна
+    if (typeof table !== 'string' || table.length > 20) throw httpError(400, "Ширээний дугаар буруу байна");
     if (!PAYMENTS.includes(payment)) throw httpError(400, "Төлбөрийн төрлөө сонгоно уу");
     if (!Array.isArray(items) || items.length === 0 || items.length > 100) throw httpError(400, "Сагс хоосон байна");
     const ids = new Set();
@@ -70,7 +73,7 @@ function parseOrder(body) {
     return {
         total,
         order: {
-            key, name: name.trim(), phone: phone.trim(), note: note.trim(), payment,
+            key, name: name.trim(), phone: phone.trim(), note: note.trim(), tableName: table.trim(), payment,
             items: items.map(({ id, count }) => ({ id, count }))
         }
     };
@@ -100,21 +103,35 @@ async function saveImage(image, uploadsDir) {
     return { url: `/uploads/${name}`, file };
 }
 
-export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false, trustProxy = false } = {}) {
+// Сайт, сервер хоёр нэг компьютер дээр ажиллахад утаснаас орсон хаяг: http://192.168.1.5:19006
+function isSameComputer(origin, host) {
+    try {
+        const site = new URL(origin);
+        const local = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/.test(site.hostname) && isIPv4(site.hostname);
+        return local && site.protocol === 'http:' && ['19006', '3000'].includes(site.port)
+            && site.hostname === new URL(`http://${host}`).hostname;
+    } catch {
+        return false;
+    }
+}
+
+export function createApp(db, { uploadsDir = DEFAULT_UPLOADS_DIR, corsOrigins = DEFAULT_ORIGINS, secureCookie = false, trustProxy = false, lan = false } = {}) {
 const app = express();
 // Прокси ард ажиллахад оролдлогын хязгаарыг зочин бүрийн хаягаар тоолно
 app.set('trust proxy', trustProxy);
 
-app.use(cors({
-    origin: corsOrigins,
+const isKnown = (origin, req) => corsOrigins.includes(origin) || (lan && isSameComputer(origin, req.headers.host));
+
+app.use(cors((req, done) => done(null, {
+    origin: Boolean(req.headers.origin) && isKnown(req.headers.origin, req),
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true
-}));
+})));
 app.use(cookieParser());
 // Өөр сайтаас хэрэглэгчийн нэвтрэлтийг ашиглан өөрчлөлт хийлгэхгүй
 app.use((req, res, next) => {
     const { origin } = req.headers;
-    if (!['GET', 'HEAD'].includes(req.method) && origin && !corsOrigins.includes(origin)) {
+    if (!['GET', 'HEAD'].includes(req.method) && origin && !isKnown(origin, req)) {
         return next(httpError(403, "Энэ хаягаас хүсэлт илгээх боломжгүй"));
     }
     next();

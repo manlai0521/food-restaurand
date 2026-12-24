@@ -1,8 +1,8 @@
 import axios from "axios";
 import { MENU_IMAGES } from "./products";
 
-// npm/server/index.js энэ хаяг дээр ажиллана.
-export const API_URL = "http://localhost:8081";
+// npm/server/index.js сайттай нэг компьютер дээр ажиллана. Утаснаас 192.168.x.x хаягаар орсон ч серверээ олно.
+export const API_URL = `http://${window.location.hostname || "localhost"}:8081`;
 
 const api = axios.create({ baseURL: API_URL, timeout: 8000, withCredentials: true });
 
@@ -31,9 +31,9 @@ export async function getFood(id) {
 export const createFood = (values) => api.post("/food", values);
 export const updateFood = (id, values) => api.put(`/update/${id}`, values);
 export const deleteFood = (id) => api.delete(`/delete/${id}`);
-// order: { key, name, phone, note, payment, items: [{ id, count }], total }. Хариу: { id, total }
+// order: { key, name, phone, note, table, payment, items: [{ id, count }], total }. Хариу: { id, total }
 export const createOrder = async (order) => (await api.post("/orders", order)).data;
-export const trackOrder = async (key) => (await api.get(`/orders/track/${key}`)).data; // { id, createdAt, total, status, accepted, paid, items }
+export const trackOrder = async (key) => (await api.get(`/orders/track/${key}`)).data; // { id, createdAt, total, tableName, payment, status, accepted, paid, items }
 export const getOrders = async () => (await api.get("/orders")).data;
 // change: { status, accepted, paid }, зөвхөн өөрчлөхөө өгнө
 export const updateOrder = (id, change) => api.put(`/orders/${id}`, change);

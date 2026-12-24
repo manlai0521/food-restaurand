@@ -6,10 +6,10 @@ export default function usePlaceOrder(payment) {
   const { placeOrder } = useContext(ShopContext);
   const [state, setState] = useState({ saving: false, failure: "", order: null });
 
-  const send = async () => {
+  const send = async (details) => {
     setState({ saving: true, failure: "", order: null });
     try {
-      setState({ saving: false, failure: "", order: await placeOrder(payment) });
+      setState({ saving: false, failure: "", order: await placeOrder(payment, details) });
     } catch (err) {
       console.error(err);
       const reason = err.response?.data?.message || "Холболтоо шалгаад дахин оролдоно уу.";
