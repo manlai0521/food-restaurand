@@ -377,7 +377,8 @@ if (!isWebkit) await visit('install', { ...phone, site: HOME }, installable);
 if (!isWebkit) {
     await visit('online', { ...phone, site: ONLINE, expected: /503/ }, online);
     vercel.TURSO_DATABASE_URL = 'libsql://connected';
-    await visit('online-down', { ...phone, site: ONLINE, expected: /503|AxiosError/ }, onlineDown);
+    // Сайт алдааг өөрөө бас бичдэг. Угсарсан кодод AxiosError нэр нь ганц үсэг болсон байдаг.
+    await visit('online-down', { ...phone, site: ONLINE, expected: /503|^\w{1,2}$/ }, onlineDown);
     await visit('online-setup', { ...phone, site: ONLINE }, setup);
     await visit('online-visitor', { ...phone, site: ONLINE }, visitor);
     await visit('online-admin', { ...phone, site: ONLINE }, admin);
