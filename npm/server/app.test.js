@@ -66,6 +66,8 @@ before(async () => {
     adminHash = await hashPassword(PASSWORD);
     server = createServer(app).listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
+    // Диск 5 секундээс удаан гацвал сервер сул холболтыг яг дахин ашиглах агшинд хааж, fetch тасардаг байсан
+    server.keepAliveTimeout = 0;
     base = `http://127.0.0.1:${server.address().port}`;
 });
 
@@ -567,6 +569,7 @@ async function online(env = {}, wrap = (client) => client) {
     };
     const site = createServer(createHandler({ ...TURSO, ADMIN_SETUP_CODE: CODE, ...env }, { connect: connectOnce })).listen(0, '127.0.0.1');
     await new Promise((resolve) => site.once('listening', resolve));
+    site.keepAliveTimeout = 0;
     const host = `127.0.0.1:${site.address().port}`;
     const ask = (method, url, body, { cookie, origin = `https://${host}`, ip = '203.0.113.1' } = {}) => fetch(`http://${host}/api${url}`, {
         method, body: body && JSON.stringify(body),
