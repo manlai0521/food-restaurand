@@ -38,7 +38,7 @@ export const ShopContextProvider = ({ children }) => {
         productImage: foodImageUrl(food.productImage),
       })));
     } catch (err) {
-      console.error(err);
+      if (err.response?.data?.code !== "no-database") console.error(err); // сан холбогдоогүй бол жишээ цэс хэвээр
     } finally {
       setMenuLoading(false);
     }

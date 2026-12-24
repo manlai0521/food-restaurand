@@ -557,14 +557,19 @@ test('two servers starting together write the menu once', async () => {
 const CODE = 'test-code-' + randomBytes(8).toString('hex');
 const TURSO = { TURSO_DATABASE_URL: remote ? TEST_DB : 'libsql://test.invalid', TURSO_AUTH_TOKEN: '' };
 async function online(env = {}) {
-    const site = createServer(createHandler({ ...TURSO, ADMIN_SETUP_CODE: CODE, ...env }, remote ? {} : { connect })).listen(0, '127.0.0.1');
+    const clients = [];
+    const connectOnce = (...args) => {
+        clients.push(remote ? connectWeb(...args) : connect());
+        return clients.at(-1);
+    };
+    const site = createServer(createHandler({ ...TURSO, ADMIN_SETUP_CODE: CODE, ...env }, { connect: connectOnce })).listen(0, '127.0.0.1');
     await new Promise((resolve) => site.once('listening', resolve));
     const host = `127.0.0.1:${site.address().port}`;
     const ask = (method, url, body, { cookie, origin = `https://${host}`, ip = '203.0.113.1' } = {}) => fetch(`http://${host}/api${url}`, {
         method, body: body && JSON.stringify(body),
         headers: { 'Content-Type': 'application/json', Origin: origin, 'X-Forwarded-For': ip, ...(cookie && { Cookie: cookie }) }
     });
-    return { ask, stop: () => { site.closeAllConnections(); site.close(); } };
+    return { ask, stop: () => { site.closeAllConnections(); site.close(); clients.forEach((client) => client.close()); } };
 }
 
 test('online: without a database the site is told so', async () => {
