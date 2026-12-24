@@ -13,7 +13,9 @@ export default function usePlaceOrder(payment) {
     } catch (err) {
       console.error(err);
       const reason = err.response?.data?.message || "Холболтоо шалгаад дахин оролдоно уу.";
-      setState({ saving: false, failure: `Захиалга илгээгдсэнгүй, сагс хэвээр байна. ${reason}`, order: null });
+      // 409: цэс, үнэ өөрчлөгдсөн тул сагс нь ч шинэчлэгдсэн
+      const cart = err.response?.status === 409 ? "" : ", сагс хэвээр байна";
+      setState({ saving: false, failure: `Захиалга илгээгдсэнгүй${cart}. ${reason}`, order: null });
     }
   };
 

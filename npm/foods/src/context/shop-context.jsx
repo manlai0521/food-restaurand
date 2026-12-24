@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createOrder, foodImageUrl, getFoods } from "../api";
 import { PRODUCTS } from "../products";
-import { loadContact, loadOrders, rememberOrder, saveContact } from "./saved-orders";
+import { loadContact, loadOrders, loadPending, rememberOrder, saveContact, savePending } from "./saved-orders";
 import { CART_KEY, clampCount, loadCart, parseCart, saveCart } from "./saved-cart";
 
 // Таах боломжгүй түлхүүр: захиалгын төлөвийг үүгээр хардаг.
@@ -13,11 +13,14 @@ export const ShopContextProvider = ({ children }) => {
   // Сервер хариулах хүртэл, эсвэл унтраатай үед жишээ цэсийг харуулна.
   const [menu, setMenu] = useState(PRODUCTS);
   const [menuLoading, setMenuLoading] = useState(true); // зөвхөн анхны ачаалал
+  const [menuFailed, setMenuFailed] = useState(false); // нэг ч удаа ачаалагдаагүй: menu нь жишээ цэс, үнэ нь бодит биш
   const [cartItems, setCartItems] = useState(loadCart); // { хоолны id: тоо }
   const [someRemoved, setSomeRemoved] = useState(false);
   const [contact, setContact] = useState(loadContact); // { name, phone, note, table }
   const [myOrders, setMyOrders] = useState(loadOrders);
-  const lastOrder = useRef({}); // тасарсан хүсэлтийг давтахад хоёр захиалга үүсгэхгүй
+  const lastOrder = useRef(null); // тасарсан хүсэлтийг давтахад хоёр захиалга үүсгэхгүй
+  lastOrder.current ??= loadPending();
+  const menuReceived = useRef(false);
   const latestCart = useRef(cartItems);
   latestCart.current = cartItems;
 
@@ -31,6 +34,8 @@ export const ShopContextProvider = ({ children }) => {
         setSomeRemoved(true);
         setCartItems((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => ids.has(id))));
       }
+      menuReceived.current = true;
+      setMenuFailed(false);
       setMenu(foods.map((food) => ({
         ...food,
         price: Number(food.price),
@@ -38,7 +43,9 @@ export const ShopContextProvider = ({ children }) => {
         productImage: foodImageUrl(food.productImage),
       })));
     } catch (err) {
-      if (err.response?.data?.code !== "no-database") console.error(err); // сан холбогдоогүй бол жишээ цэс хэвээр
+      if (err.response?.data?.code === "no-database") return; // үзүүлэх хувилбар: жишээ цэс хэвээр
+      console.error(err);
+      if (!menuReceived.current) setMenuFailed(true);
     } finally {
       setMenuLoading(false);
     }
@@ -73,11 +80,15 @@ export const ShopContextProvider = ({ children }) => {
         total: getTotalCartAmount(),
       };
       const text = JSON.stringify(content);
-      if (lastOrder.current.text !== text) lastOrder.current = { text, key: newKey() };
+      if (lastOrder.current.text !== text) {
+        lastOrder.current = { text, key: newKey() };
+        savePending(lastOrder.current);
+      }
       try {
         const order = await createOrder({ ...content, key: lastOrder.current.key });
         setMyOrders(rememberOrder({ id: order.id, key: lastOrder.current.key }));
         lastOrder.current = {};
+        savePending({});
         setCartItems({});
         return order;
       } catch (err) {
@@ -94,6 +105,7 @@ export const ShopContextProvider = ({ children }) => {
       menu,
       loadMenu,
       menuLoading,
+      menuFailed,
       someRemoved,
       dismissRemoved: () => setSomeRemoved(false),
       cartItems,
@@ -104,7 +116,7 @@ export const ShopContextProvider = ({ children }) => {
       getTotalCartAmount,
       getTotalCartCount: () => cartProducts.reduce((sum, product) => sum + cartItems[product.id], 0),
     };
-  }, [menu, loadMenu, menuLoading, someRemoved, cartItems, contact, myOrders]);
+  }, [menu, loadMenu, menuLoading, menuFailed, someRemoved, cartItems, contact, myOrders]);
 
   return <ShopContext.Provider value={contextValue}>{children}</ShopContext.Provider>;
 };

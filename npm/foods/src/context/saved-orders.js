@@ -21,6 +21,26 @@ export function rememberOrder(order) {
   return orders;
 }
 
+// Хариу нь ирээгүй захиалга { text, key }. Хуудас дахин ачаалагдсан ч ижил түлхүүрээр илгээж, хоёр захиалга үүсгэхгүй.
+const PENDING_KEY = "food-pending";
+
+export function loadPending() {
+  try {
+    const { text, key } = JSON.parse(window.sessionStorage.getItem(PENDING_KEY)) || {};
+    return typeof text === "string" && typeof key === "string" ? { text, key } : {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePending(pending) {
+  try {
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 // Нэр, утас: QR уншуулах гэж банкны апп руу шилжихэд хөтөч хуудсыг дахин ачаалж болдог тул таб хаагдтал хадгална.
 const CONTACT_KEY = "food-contact";
 

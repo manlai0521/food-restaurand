@@ -21,7 +21,7 @@ function Card() {
   return (
     <NeedsContact>
       <Page title="Кредит карт" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="md">
-        {empty ? <EmptyCart /> : <CreditCardUi onConfirm={() => send()} saving={saving} failure={failure} />}
+        {empty ? <EmptyCart failure={failure} /> : <CreditCardUi onConfirm={() => send()} saving={saving} failure={failure} />}
       </Page>
     </NeedsContact>
   );

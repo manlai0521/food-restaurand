@@ -559,11 +559,11 @@ test('two servers starting together write the menu once', async () => {
 // Онлайн функц: /api/... , нэг хаяг, зураг санд, эхний админ кодоор
 const CODE = 'test-code-' + randomBytes(8).toString('hex');
 const TURSO = { TURSO_DATABASE_URL: remote ? TEST_DB : 'libsql://test.invalid', TURSO_AUTH_TOKEN: '' };
-async function online(env = {}) {
+async function online(env = {}, wrap = (client) => client) {
     const clients = [];
     const connectOnce = (...args) => {
         clients.push(remote ? connectWeb(...args) : connect());
-        return clients.at(-1);
+        return wrap(clients.at(-1));
     };
     const site = createServer(createHandler({ ...TURSO, ADMIN_SETUP_CODE: CODE, ...env }, { connect: connectOnce })).listen(0, '127.0.0.1');
     await new Promise((resolve) => site.once('listening', resolve));
@@ -629,5 +629,112 @@ test('online: only the site itself may write, and pictures live in the database'
     await raw('UPDATE images SET createdAt = 0');
     await ask('PUT', `/update/${insertId}`, food, { cookie });
     assert.equal((await ask('GET', productImage)).status, 404);
+    stop();
+});
+
+test('a phone number needs at least eight digits', async () => {
+    const order = { key: 'p'.repeat(32), name: 'Бат', note: '', table: '', payment: 'cash', items: [{ id: 1, count: 1 }], total: MENU[0].price };
+    for (const phone of ['--------', '- - - - - -', '+976 99 11', '9911 22-3 ', ' ', '9'.repeat(21), '9911223a', 99112233]) {
+        assert.equal((await guest('POST', '/orders', { ...order, phone })).status, 400, String(phone));
+    }
+    assert.equal((await guest('POST', '/orders', { ...order, phone: ' +976 9911-2233 ' })).status, 201);
+});
+
+test('the same order sent many times at once is still one order', async () => {
+    const order = { key: 'q'.repeat(32), name: 'Бат', phone: '99112233', payment: 'cash', items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: MENU[0].price * 2 + MENU[1].price };
+    const answers = await Promise.all(Array.from({ length: 8 }, async () => {
+        const res = await guest('POST', '/orders', order);
+        return [res.status, (await res.json()).id];
+    }));
+    assert.equal(new Set(answers.map(String)).size, 1);
+    const orders = await (await send('GET', '/orders')).json();
+    assert.equal(orders.length, 1);
+    assert.deepEqual(orders[0].items.map(({ count }) => count), [2, 1]);
+});
+
+test('an order keeps its prices when the dish is changed or deleted later', async () => {
+    const order = { key: 'r'.repeat(32), name: 'Бат', phone: '99112233', payment: 'cash', items: [{ id: 1, count: 2 }], total: MENU[0].price * 2 };
+    assert.equal((await guest('POST', '/orders', order)).status, 201);
+    assert.equal((await send('PUT', '/update/1', { ...food, price: 1 })).status, 200);
+    assert.equal((await send('DELETE', '/delete/1')).status, 200);
+    const [saved] = await (await send('GET', '/orders')).json();
+    assert.deepEqual([saved.total, saved.items], [order.total, [{ name: MENU[0].name, price: MENU[0].price, count: 2 }]]);
+    // Хариу нь замдаа алдагдсан захиалгыг дахин илгээхэд цэс өөрчлөгдсөн ч анхныхыг нь буцаана
+    assert.equal((await (await guest('POST', '/orders', order)).json()).id, saved.id);
+});
+
+// Унтарч, сэргэдэг сан
+const stopping = (state) => (client) => {
+    const run = (name) => async (...args) => {
+        if (state.stopped) throw new Error('SECRET libsql://food.example refused');
+        return client[name](...args);
+    };
+    return { execute: run('execute'), batch: run('batch'), close: () => client.close() };
+};
+
+test('online: a database that cannot be reached is not mistaken for a missing one, and recovers', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    const state = { stopped: true };
+    const { ask, stop } = await online({}, stopping(state));
+    for (const url of ['/', '/session', '/orders']) {
+        const res = await ask('GET', url);
+        const text = await res.text();
+        assert.equal(res.status, 503);
+        assert.equal(JSON.parse(text).code, undefined); // 'no-database' бол сайт үзүүлэх хувилбар гэж андуурна
+        assert.doesNotMatch(text, /SECRET|libsql/);
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+    }
+    assert.equal(errors.mock.callCount(), 3);
+    state.stopped = false; // дахин Deploy хийхгүйгээр сэргэнэ
+    const menu = await ask('GET', '/');
+    assert.equal(menu.status, 200);
+    assert.ok((await menu.json()).length > 0);
+    stop();
+});
+
+test('online: when the database stops in the middle nothing leaks and nothing is half saved', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const state = { stopped: false };
+    const { ask, stop } = await online({}, stopping(state));
+    const [first] = await (await ask('GET', '/')).json();
+    const order = { key: 's'.repeat(32), name: 'Бат', phone: '99112233', payment: 'cash', items: [{ id: first.id, count: 1 }], total: first.price };
+    const owner = { code: CODE, name: 'Эзэн', email: 'owner@example.com', password: PASSWORD };
+    state.stopped = true;
+    for (const [method, url, body] of [['GET', '/'], ['GET', '/session'], ['GET', '/uploads/a.png'], ['POST', '/orders', order], ['POST', '/setup', owner], ['POST', '/login', owner]]) {
+        const res = await ask(method, url, body, { cookie: 'food_session=x' });
+        assert.equal(res.status, 500, url);
+        assert.doesNotMatch(await res.text(), /SECRET|libsql/);
+    }
+    state.stopped = false;
+    assert.equal((await ask('POST', '/setup', owner)).status, 201); // амжилтгүй оролдлого кодыг дуусгаагүй
+    assert.equal((await ask('POST', '/orders', order)).status, 201);
+    const cookie = (await ask('POST', '/login', owner)).headers.get('set-cookie').split(';')[0];
+    assert.equal((await (await ask('GET', '/orders', undefined, { cookie })).json()).length, 1);
+    stop();
+});
+
+test('online: without a set-up code nobody becomes admin, and guessing stops after ten tries', async () => {
+    const owner = { name: 'Эзэн', email: 'owner@example.com', password: PASSWORD };
+    for (const ADMIN_SETUP_CODE of [undefined, '', `short${' '.repeat(20)}`]) {
+        const { ask, stop } = await online({ ADMIN_SETUP_CODE });
+        assert.equal((await ask('POST', '/setup', { ...owner, code: ADMIN_SETUP_CODE || 'undefined' })).status, 403);
+        stop();
+    }
+    const { ask, stop } = await online();
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((await ask('POST', '/setup', { ...owner, code: `wrong-code-${i}` })).status);
+    assert.deepEqual(statuses, [...Array(10).fill(403), 429]);
+    // Нэг хаягийн буруу оролдлого эзнийг өөр хаягаас хаахгүй
+    assert.equal((await ask('POST', '/setup', { ...owner, code: ` ${CODE} ` }, { ip: '203.0.113.2' })).status, 201);
+    stop();
+});
+
+test('online: odd picture names give no picture and no server error, and guests add none', async () => {
+    const { ask, stop } = await online();
+    for (const name of ['', 'none.png', '..%2f..%2fapp.js', "a'%20OR%20'1'='1", '%E0%A4%A']) {
+        const { status } = await ask('GET', `/uploads/${name}`);
+        assert.ok([400, 404].includes(status), `${name}: ${status}`);
+    }
+    assert.equal((await ask('POST', '/food', { ...food, image: dataUrl(PNG) })).status, 401);
     stop();
 });
