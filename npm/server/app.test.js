@@ -88,7 +88,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
     try { db.close(); } catch { /* тест өөрөө хаасан */ }
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true }).catch((err) => {
+        // Windows дээр @libsql/client-ийн файл процесс дуустал түгжээтэй үлддэг. Энэ нь түр хавтас л, онлайнд файл огт ашиглахгүй.
+        if (process.platform !== 'win32' || err.code !== 'EBUSY') throw err;
+    });
 });
 
 const list = async () => (await send('GET', '/')).json();
