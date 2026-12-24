@@ -26,7 +26,7 @@ const VISITOR = { ...ADMIN, email: "guest@example.com", role: "visitor" };
 const GUEST = { valid: false };
 const ORDER_AT = new Date(2026, 11, 23, 9, 5).getTime();
 const ORDER = {
-  id: 4, createdAt: ORDER_AT, customerName: "Бат", phone: "9911 2233", note: "2-р ширээ",
+  id: 4, createdAt: ORDER_AT, customerName: "Бат", phone: "9911 2233", note: "Сонгиногүй", tableName: "2",
   payment: "qpay", total: 12034, status: "new", accepted: 0, paid: 0, items: [{ name: "Хуушуур", price: 12, count: 2 }, { name: "Бууз", price: 12010, count: 1 }],
 };
 const MESSAGE = { id: 2, createdAt: ORDER_AT, name: "Сараа", email: "s@example.com", subject: "Талархал", message: "Амттай байлаа", seen: 0 };
@@ -110,7 +110,7 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   expect(screen.getByText("Захиалгын дугаар: 31")).toBeInTheDocument();
   const { id } = (await api.getFoods.mock.results[0].value).find((food) => food.productName === "Americano");
   expect(api.createOrder).toHaveBeenCalledWith({
-    key: expect.stringMatching(/^\w{32}$/), name: "Бат", phone: "9911 2233", note: "", payment: "card",
+    key: expect.stringMatching(/^\w{32}$/), name: "Бат", phone: "9911 2233", note: "", table: "", payment: "card",
     items: [{ id, count: 5 }], total: 70,
   });
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
@@ -334,7 +334,8 @@ test("админ ирсэн захиалгыг хараад дуусгана", a
   const card = within((await screen.findByRole("heading", { name: "№4" })).closest("li"));
   expect(card.getByText("12-23 09:05")).toBeInTheDocument();
   expect(card.getByRole("link", { name: "9911 2233" })).toHaveAttribute("href", "tel:99112233");
-  expect(card.getByText("Тэмдэглэл: 2-р ширээ")).toBeInTheDocument();
+  expect(card.getByText("Тэмдэглэл: Сонгиногүй")).toBeInTheDocument();
+  expect(card.getByText("Ширээ: 2")).toBeInTheDocument();
   expect(card.getByText("Нийт: 12,034₮")).toBeInTheDocument();
   api.getOrders.mockResolvedValue([{ ...ORDER, accepted: 1 }]);
   click("button", "Хүлээн авах: захиалга 4");
@@ -548,4 +549,28 @@ test("админ саналыг уншаад тэмдэглэнэ", async () => 
   click("button", "Уншсан: Талархал");
   expect(await screen.findByRole("button", { name: "Уншаагүй болгох: Талархал" })).toBeInTheDocument();
   expect(api.setFeedbackSeen).toHaveBeenCalledWith(2, true);
+});
+
+test("ширээнээсээ бэлнээр захиалахад төлбөрийн хуудасгүйгээр шууд илгээгдэнэ", async () => {
+  localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
+  open("/option");
+  await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
+  fillContact();
+  click("radio", /Ширээнд/);
+  click("radio", /Бэлнээр/);
+  click("button", "Захиалга илгээх");
+  expect(screen.getByText("Ширээний дугаараа оруулна уу.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Ширээний дугаар")).toHaveFocus();
+  expect(api.createOrder).not.toHaveBeenCalled();
+  type("Ширээний дугаар", " 5 ");
+  api.createOrder.mockRejectedValueOnce(new Error("offline"));
+  click("button", "Захиалга илгээх");
+  expect(await screen.findByText(/сагс хэвээр байна/)).toBeInTheDocument();
+  click("button", "Захиалга илгээх");
+  expect(await screen.findByText("Төлбөрөө хоолоо авахдаа бэлнээр төлнө.")).toBeInTheDocument();
+  expect(api.createOrder).toHaveBeenLastCalledWith(expect.objectContaining({ table: "5", payment: "cash", name: "Бат" }));
+  api.trackOrder.mockResolvedValue({ id: 31, createdAt: ORDER_AT, total: 24, tableName: "5", payment: "cash", status: "new", accepted: 0, paid: 0, items: ORDER.items });
+  click("link", "Төлөвийг харах");
+  expect(await screen.findByText("Нийт: 24₮, бэлнээр төлнө")).toBeInTheDocument();
+  expect(screen.getByText("Ширээ: 5")).toBeInTheDocument();
 });

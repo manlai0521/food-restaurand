@@ -22,6 +22,11 @@ export function openDatabase(file) {
         db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} INTEGER NOT NULL DEFAULT ${initial} CHECK (${name} IN (0, 1))`);
     };
 
+    const addText = (table, name) => {
+        if (db.prepare(`PRAGMA table_info(${table})`).all().some((column) => column.name === name)) return;
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`);
+    };
+
     // IMMEDIATE: хоёр сервер зэрэг эхэлбэл цэсийг зөвхөн нэг нь бичнэ
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -81,6 +86,7 @@ export function openDatabase(file) {
         );`);
         addColumn('orders', 'accepted', 0); // гал тогоо хүлээн авсан
         addColumn('orders', 'paid', 0); // ажилтан төлбөрийг шалгасан
+        addText('orders', 'tableName'); // '': очиж авна, NULL: энэ багана нэмэгдэхээс өмнөх захиалга
         addColumn('feedback', 'seen', 0);
         db.exec('COMMIT');
     } catch (err) {
@@ -110,12 +116,12 @@ export function openDatabase(file) {
                                  WHERE sessions.tokenHash = ? AND sessions.expiresAt > ?`),
         dropSession: db.prepare('DELETE FROM sessions WHERE tokenHash = ?'),
         orderByKey: db.prepare('SELECT id, total FROM orders WHERE requestKey = ?'),
-        trackOrder: db.prepare('SELECT id, createdAt, total, status, accepted, paid FROM orders WHERE requestKey = ?'),
-        addOrder: db.prepare(`INSERT INTO orders (requestKey, createdAt, customerName, phone, note, payment, total)
-                              VALUES (:key, :createdAt, :name, :phone, :note, :payment, :total)`),
+        trackOrder: db.prepare('SELECT id, createdAt, total, tableName, payment, status, accepted, paid FROM orders WHERE requestKey = ?'),
+        addOrder: db.prepare(`INSERT INTO orders (requestKey, createdAt, customerName, phone, note, tableName, payment, total)
+                              VALUES (:key, :createdAt, :name, :phone, :note, :tableName, :payment, :total)`),
         addOrderItem: db.prepare('INSERT INTO order_items (orderId, name, price, count) VALUES (?, ?, ?, ?)'),
         // Шинэ захиалга хэзээ ч жагсаалтаас үлдэхгүй: эхэнд нь гарна
-        orders: db.prepare(`SELECT id, createdAt, customerName, phone, note, payment, total, status, accepted, paid FROM orders
+        orders: db.prepare(`SELECT id, createdAt, customerName, phone, note, tableName, payment, total, status, accepted, paid FROM orders
                             ORDER BY status = 'new' DESC, id DESC LIMIT 200`),
         orderItems: db.prepare('SELECT name, price, count FROM order_items WHERE orderId = ? ORDER BY rowid'),
         updateOrder: db.prepare(`UPDATE orders SET status = COALESCE(:status, status), accepted = COALESCE(:accepted, accepted),
@@ -168,7 +174,7 @@ export function openDatabase(file) {
         },
         sessionUser: (tokenHash) => statements.sessionUser.get(tokenHash, Date.now()),
         dropSession: (tokenHash) => { statements.dropSession.run(tokenHash); },
-        // order: { key, name, phone, note, payment, items: [{ id, count }] }. check(total, foods) алдаа шидвэл хадгалахгүй.
+        // order: { key, name, phone, note, tableName, payment, items: [{ id, count }] }. check(total, foods) алдаа шидвэл хадгалахгүй.
         // Ижил key дахин ирвэл (сүлжээ тасарч дахин илгээсэн) өмнөх захиалгыг буцаана.
         createOrder: ({ items, ...order }, check) => transaction(() => {
             const existing = statements.orderByKey.get(order.key);

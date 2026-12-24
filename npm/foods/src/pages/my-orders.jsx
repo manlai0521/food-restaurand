@@ -3,7 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Card, Chip, Skeleton, Stack, Typography } from "@mui/material";
 import { trackOrder } from "../api";
 import { ShopContext } from "../context/shop-context";
-import { dateTime, money } from "../format";
+import { dateTime, money, place } from "../format";
 import Page from "../ui/Page";
 
 const REFRESH_MS = 15000;
@@ -62,7 +62,8 @@ export default function MyOrders() {
             <Typography color="text.secondary" sx={{ mt: 1.5 }}>
               {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
             </Typography>
-            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}{order.paid ? ", төлөгдсөн" : ""}</Typography>
+            {place(order) && <Typography color="text.secondary">{place(order)}</Typography>}
+            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}{order.paid ? ", төлөгдсөн" : order.payment === "cash" && order.status !== "cancelled" ? ", бэлнээр төлнө" : ""}</Typography>
           </Card>
           );
         })}

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Button, Card, Checkbox, Chip, FormControlLabel, Link, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useOutletContext } from "react-router-dom";
 import { getOrders, updateOrder } from "../api";
-import { dateTime, money } from "../format";
+import { dateTime, money, place } from "../format";
 import Page from "../ui/Page";
 
 const REFRESH_MS = 15000;
@@ -12,7 +12,7 @@ const STATUS = {
   done: { label: "Дууссан", color: "secondary" },
   cancelled: { label: "Цуцалсан", color: "default" },
 };
-const PAYMENT = { qpay: "Qpay", card: "Карт (туршилт)" };
+const PAYMENT = { qpay: "Qpay", card: "Карт (туршилт)", cash: "Бэлнээр" };
 const ALL = "all";
 
 const digits = (text) => text.replace(/\D/g, "");
@@ -21,7 +21,7 @@ function matches(order, search) {
   const text = search.trim().toLowerCase();
   if (!text) return true;
   const number = digits(text);
-  return [order.customerName, order.note, ...order.items.map((item) => item.name)].some((value) => value.toLowerCase().includes(text))
+  return [order.customerName, order.note, order.tableName || "", ...order.items.map((item) => item.name)].some((value) => value.toLowerCase().includes(text))
     || String(order.id) === text.replace(/^№/, "")
     || (number.length >= 4 && digits(order.phone).includes(number));
 }
@@ -48,6 +48,7 @@ function Order({ order, onChange }) {
       <Typography sx={{ mt: 1.5 }}>
         {order.customerName}, <Link href={`tel:${order.phone.replace(/[^\d+]/g, "")}`}>{order.phone}</Link>
       </Typography>
+      {place(order) && <Typography sx={{ fontWeight: 600 }}>{place(order)}</Typography>}
       {order.note && <Typography color="text.secondary">Тэмдэглэл: {order.note}</Typography>}
       <Box component="ul" sx={{ listStyle: "none", p: 0, my: 2, borderTop: 1, borderColor: "divider" }}>
         {order.items.map((item) => (
@@ -62,7 +63,7 @@ function Order({ order, onChange }) {
         <Typography variant="body2" color="text.secondary">{PAYMENT[order.payment]}</Typography>
       </Stack>
       <FormControlLabel
-        label={order.paid ? "Төлбөр орсон" : "Төлбөр шалгаагүй"} sx={{ mt: 0.5 }}
+        label={order.paid ? "Төлбөр орсон" : order.payment === "cash" ? "Бэлнээр авах" : "Төлбөр шалгаагүй"} sx={{ mt: 0.5 }}
         control={(
           <Checkbox
             color="secondary" checked={Boolean(order.paid)} disabled={busy} onChange={(event) => change({ paid: event.target.checked })}

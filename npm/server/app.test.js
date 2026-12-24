@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { request as httpRequest } from 'node:http';
 import { createApp } from './app.js';
 import { hashPassword, hashToken } from './auth.js';
 import { openDatabase } from './db.js';
@@ -281,7 +282,7 @@ test('writes from an unknown website are refused even with an admin cookie', asy
 });
 
 const order = (change) => ({
-    key: randomBytes(16).toString('hex'), name: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay',
+    key: randomBytes(16).toString('hex'), name: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', table: ' 2 ', payment: 'qpay',
     items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: 40, ...change
 });
 
@@ -296,7 +297,7 @@ test('an order reaches the admin with the prices of the menu', async () => {
     const [{ createdAt, ...saved }] = await (await send('GET', '/orders')).json();
     assert.ok(Math.abs(Date.now() - createdAt) < 60000);
     assert.deepEqual(saved, {
-        id, customerName: 'Бат', phone: '9911 2233', note: '2-р ширээ', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0,
+        id, customerName: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', tableName: '2', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
 });
@@ -313,7 +314,7 @@ test('a wrong total, a missing dish or bad fields save nothing', async () => {
     assert.equal((await guest('POST', '/orders', order({ items: [{ id: 1, count: 4 }, { id: 999, count: 1 }] }))).status, 409);
     const bad = [
         { key: 'x' }, { key: undefined }, { name: ' ' }, { name: 'x'.repeat(101) }, { phone: 'abc' }, { phone: '12' },
-        { note: 'x'.repeat(501) }, { note: 5 }, { payment: 'cash' }, { items: [] }, { items: 'x' }, { items: [null] },
+        { note: 'x'.repeat(501) }, { note: 5 }, { payment: 'cheque' }, { table: 5 }, { table: 'x'.repeat(21) }, { items: [] }, { items: 'x' }, { items: [null] },
         { items: [{ id: 1, count: 0 }] }, { items: [{ id: 1, count: 1.5 }] }, { items: [{ id: 1, count: 100 }] },
         { items: [{ id: 1, count: 1 }, { id: 1, count: 1 }] }, { items: [{ id: '1', count: 1 }] }, { total: '40' }
     ];
@@ -384,7 +385,7 @@ test('waiting orders are counted', async () => {
 test('each day gets its own total', async () => {
     const place = (at, key) => {
         t.now = at;
-        return db.createOrder({ key: key.repeat(16), name: 'Бат', phone: '99112233', note: '', payment: 'qpay', items: [{ id: 1, count: 1 }] }, () => {});
+        return db.createOrder({ key: key.repeat(16), name: 'Бат', phone: '99112233', note: '', tableName: '', payment: 'qpay', items: [{ id: 1, count: 1 }] }, () => {});
     };
     const realNow = Date.now;
     const t = { now: 0 };
@@ -414,7 +415,7 @@ test('a visitor follows an order with its key and sees no personal details', asy
     await send('PUT', `/orders/${id}`, { status: 'done' });
     const { createdAt, ...seen } = await (await guest('GET', `/orders/track/${body.key}`)).json();
     assert.deepEqual(seen, {
-        id, total: 40, status: 'done', accepted: 0, paid: 0,
+        id, total: 40, tableName: '2', payment: 'qpay', status: 'done', accepted: 0, paid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
     assert.equal((await guest('GET', `/orders/track/${'0'.repeat(32)}`)).status, 404);
@@ -467,9 +468,37 @@ test('orders made before accepting and paying existed are kept', async () => {
     await guest('POST', '/orders', order());
     db.close();
     const old = new DatabaseSync(dbFile);
-    old.exec('ALTER TABLE orders DROP COLUMN accepted; ALTER TABLE orders DROP COLUMN paid; DROP TABLE feedback;');
+    old.exec('ALTER TABLE orders DROP COLUMN accepted; ALTER TABLE orders DROP COLUMN paid; ALTER TABLE orders DROP COLUMN tableName; DROP TABLE feedback;');
     old.close();
     reopen();
-    const [{ accepted, paid, total }] = await (await send('GET', '/orders')).json();
-    assert.deepEqual([accepted, paid, total], [0, 0, 40]);
+    const [{ accepted, paid, total, tableName }] = await (await send('GET', '/orders')).json();
+    assert.deepEqual([accepted, paid, total, tableName], [0, 0, 40, null]);
+});
+
+test('a pickup order can be paid in cash', async () => {
+    assert.equal((await guest('POST', '/orders', order({ table: undefined, payment: 'cash' }))).status, 201);
+    const [{ tableName, payment }] = await (await send('GET', '/orders')).json();
+    assert.deepEqual([tableName, payment], ['', 'cash']);
+});
+
+test('the site opens from a phone on the same Wi-Fi only when that is switched on', async () => {
+    // fetch нь Host-ыг солиулдаггүй тул node:http ашиглана
+    const ask = (app, host, origin) => new Promise((resolve, reject) => {
+        const server = app.listen(0, '127.0.0.1', () => {
+            httpRequest({ port: server.address().port, host: '127.0.0.1', method: 'POST', path: '/logout', headers: { Host: host, Origin: origin } }, (res) => {
+                res.resume();
+                server.close();
+                resolve([res.statusCode, res.headers['access-control-allow-origin']]);
+            }).on('error', reject).end();
+        });
+    });
+    const lan = createApp(db, { uploadsDir, lan: true });
+    const phone = 'http://192.168.1.5:19006';
+    assert.deepEqual(await ask(lan, '192.168.1.5:8081', phone), [200, phone]);
+    assert.deepEqual(await ask(lan, 'localhost:8081', 'http://localhost:19006'), [200, 'http://localhost:19006']);
+    for (const [host, origin] of [
+        ['192.168.1.5:8081', 'http://192.168.1.6:19006'], ['192.168.1.5:8081', 'http://192.168.1.5:9999'],
+        ['evil.example:8081', 'http://evil.example:19006'], ['8.8.8.8:8081', 'http://8.8.8.8:19006'], ['192.168.1.5:8081', 'null']
+    ]) assert.deepEqual(await ask(lan, host, origin), [403, undefined], origin);
+    assert.deepEqual(await ask(createApp(db, { uploadsDir }), '192.168.1.5:8081', phone), [403, undefined]);
 });

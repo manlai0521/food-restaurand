@@ -1,26 +1,62 @@
 import React, { useContext, useState } from "react";
 import { Link as RouterLink, Navigate, useNavigate } from "react-router-dom";
 import {
-  Box, Button, Card, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
+  Alert, Box, Button, Card, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, TextField, Typography,
 } from "@mui/material";
 import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
 import { money } from "../format";
+import usePlaceOrder from "../hooks/usePlaceOrder";
+import OrderDone from "../ui/OrderDone";
 import Page from "../ui/Page";
 import { EmptyCart } from "./cart/cart-item";
 
+const PLACES = [
+  { value: "pickup", label: "Очиж авах", hint: "Бэлэн болохоор нь авна" },
+  { value: "table", label: "Ширээнд", hint: "Ресторанд сууж байгаа" },
+];
 const CHOICES = [
   { value: "qpay", label: "Qpay", hint: "QR код уншуулах" },
+  { value: "cash", label: "Бэлнээр", hint: "Хоолоо авахдаа төлнө" },
   { value: "card", label: "Карт", hint: "Туршилтын хуудас, төлбөр авахгүй" },
 ];
 // npm/server/app.js дахь parseOrder-той ижил дүрэм.
 const PHONE = /^\+?[\d\s-]{8,20}$/;
 
-function validate({ name, phone }) {
+function validate({ name, phone, table }, place) {
   const errors = {};
   if (!name.trim()) errors.name = "Нэрээ оруулна уу.";
   if (!PHONE.test(phone.trim())) errors.phone = "Утасны дугаараа 8 оронтой оруулна уу.";
+  if (place === "table" && !table.trim()) errors.table = "Ширээний дугаараа оруулна уу.";
   return errors;
+}
+
+function Choices({ id, label, choices, value, onChange }) {
+  return (
+    <FormControl>
+      <FormLabel id={id} color="secondary" sx={{ mb: 1.5 }}>{label}</FormLabel>
+      <RadioGroup
+        aria-labelledby={id} value={value} onChange={(event) => onChange(event.target.value)}
+        sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}
+      >
+        {choices.map((choice) => (
+          <FormControlLabel
+            key={choice.value} value={choice.value} control={<Radio color="secondary" />}
+            label={(
+              <Box>
+                <Typography component="span" sx={{ display: "block", fontWeight: 600 }}>{choice.label}</Typography>
+                <Typography component="span" variant="body2" color="text.secondary">{choice.hint}</Typography>
+              </Box>
+            )}
+            sx={{
+              m: 0, p: 1.5, border: 1, borderRadius: 3, bgcolor: "background.paper",
+              borderColor: value === choice.value ? "secondary.main" : "divider",
+            }}
+          />
+        ))}
+      </RadioGroup>
+    </FormControl>
+  );
 }
 
 // Захиалагчийн мэдээлэлгүйгээр төлбөрийн хуудас руу шууд орохыг хаана.
@@ -33,7 +69,9 @@ export const Option = () => {
   const { getTotalCartAmount, getTotalCartCount, cartProducts, cartItems, contact, setContact } = useContext(ShopContext);
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [values, setValues] = useState(contact || { name: user?.name || "", phone: "", note: "" });
+  const [values, setValues] = useState(contact || { name: user?.name || "", phone: "", note: "", table: "" });
+  const [place, setPlace] = useState(values.table ? "table" : "pickup");
+  const { order, saving, failure, send } = usePlaceOrder("cash");
   const [payment, setPayment] = useState("qpay");
   const [errors, setErrors] = useState({});
   const empty = getTotalCartCount() === 0;
@@ -45,16 +83,23 @@ export const Option = () => {
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    const found = validate(values);
-    const firstInvalid = ["name", "phone"].find((name) => found[name]);
+    const found = validate(values, place);
+    const firstInvalid = ["table", "name", "phone"].find((name) => found[name]);
     setErrors(found);
     if (firstInvalid) {
       event.currentTarget.elements.namedItem(firstInvalid).focus();
       return;
     }
-    setContact({ name: values.name.trim(), phone: values.phone.trim(), note: values.note.trim() });
-    navigate(`/${payment}`);
+    const details = {
+      name: values.name.trim(), phone: values.phone.trim(), note: values.note.trim(),
+      table: place === "table" ? values.table.trim() : "",
+    };
+    setContact(details);
+    if (payment === "cash") send(details); // төлбөрийн хуудас хэрэггүй
+    else navigate(`/${payment}`);
   };
+
+  if (order) return <OrderDone order={order}>Төлбөрөө хоолоо авахдаа бэлнээр төлнө.</OrderDone>;
 
   return (
     <Page
@@ -77,6 +122,13 @@ export const Option = () => {
               <Button component={RouterLink} to="/cart" color="secondary" size="small">Өөрчлөх</Button>
             </Stack>
           </Card>
+          <Choices id="place-label" label="Хоолоо хаана авах вэ?" choices={PLACES} value={place} onChange={setPlace} />
+          {place === "table" && (
+            <TextField
+              label="Ширээний дугаар" name="table" value={values.table} onChange={handleInput}
+              error={Boolean(errors.table)} helperText={errors.table} slotProps={{ htmlInput: { maxLength: 20 } }}
+            />
+          )}
           <TextField
             label="Нэр" name="name" autoComplete="name" value={values.name} onChange={handleInput}
             error={Boolean(errors.name)} helperText={errors.name} slotProps={{ htmlInput: { maxLength: 100 } }}
@@ -88,33 +140,14 @@ export const Option = () => {
           />
           <TextField
             label="Тэмдэглэл" name="note" multiline minRows={2} value={values.note} onChange={handleInput}
-            helperText="Заавал биш. Жишээ нь ширээний дугаар, хаяг."
+            helperText="Заавал биш. Жишээ нь сонгиногүй, 13 цагт авна."
             slotProps={{ htmlInput: { maxLength: 500 } }}
           />
-          <FormControl>
-            <FormLabel id="payment-label" color="secondary" sx={{ mb: 1.5 }}>Төлбөрийн төрөл</FormLabel>
-            <RadioGroup
-              aria-labelledby="payment-label" value={payment} onChange={(event) => setPayment(event.target.value)}
-              sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}
-            >
-              {CHOICES.map(({ value, label, hint }) => (
-                <FormControlLabel
-                  key={value} value={value} control={<Radio color="secondary" />}
-                  label={(
-                    <Box>
-                      <Typography component="span" sx={{ display: "block", fontWeight: 600 }}>{label}</Typography>
-                      <Typography component="span" variant="body2" color="text.secondary">{hint}</Typography>
-                    </Box>
-                  )}
-                  sx={{
-                    m: 0, p: 1.5, border: 1, borderRadius: 3, bgcolor: "background.paper",
-                    borderColor: payment === value ? "secondary.main" : "divider",
-                  }}
-                />
-              ))}
-            </RadioGroup>
-          </FormControl>
-          <Button type="submit" variant="contained" size="large">Үргэлжлүүлэх</Button>
+          <Choices id="payment-label" label="Төлбөрийн төрөл" choices={CHOICES} value={payment} onChange={setPayment} />
+          {failure && <Alert severity="error">{failure}</Alert>}
+          <Button type="submit" variant="contained" size="large" disabled={saving}>
+            {payment === "cash" ? (saving ? "Илгээж байна…" : "Захиалга илгээх") : "Үргэлжлүүлэх"}
+          </Button>
         </Stack>
       )}
     </Page>

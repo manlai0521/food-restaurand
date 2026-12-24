@@ -26,8 +26,8 @@ const CONTACT_KEY = "food-contact";
 
 export function loadContact() {
   try {
-    const { name, phone, note } = JSON.parse(window.sessionStorage.getItem(CONTACT_KEY)) || {};
-    return [name, phone, note].every((value) => typeof value === "string") ? { name, phone, note } : null;
+    const { name, phone, note, table = "" } = JSON.parse(window.sessionStorage.getItem(CONTACT_KEY)) || {};
+    return [name, phone, note, table].every((value) => typeof value === "string") ? { name, phone, note, table } : null;
   } catch {
     return null;
   }

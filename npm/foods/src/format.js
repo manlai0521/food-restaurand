@@ -1,3 +1,9 @@
+// Захиалгыг хаана авах. Хуучин захиалгад мэдээлэл байхгүй.
+export const place = ({ tableName }) => {
+  if (tableName === "") return "Очиж авна";
+  return tableName ? `Ширээ: ${tableName}` : "";
+};
+
 // 12000 → "12,000₮"
 export const money = (value) => `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}₮`;
 
