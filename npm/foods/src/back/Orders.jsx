@@ -12,7 +12,7 @@ const STATUS = {
   done: { label: "Дууссан", color: "secondary" },
   cancelled: { label: "Цуцалсан", color: "default" },
 };
-const PAYMENT = { qpay: "Qpay", card: "Карт (туршилт)", cash: "Бэлнээр" };
+const PAYMENT = { qpay: "QPay", card: "Карт (туршилт)", cash: "Бэлнээр" };
 const ALL = "all";
 
 const digits = (text) => text.replace(/\D/g, "");

@@ -4,8 +4,8 @@ import { Alert, Box, Button, IconButton, Paper, Stack, Typography } from "@mui/m
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { ShopContext } from "../../context/shop-context";
 import { money } from "../../format";
-import FoodImage from "../../ui/FoodImage";
 import Page from "../../ui/Page";
+import Plate from "../../ui/Plate";
 import { Stepper } from "../../ui/Stepper";
 
 // failure: илгээх үед сагсанд байсан бүх хоол дууссан бол шалтгаан нь
@@ -30,7 +30,7 @@ export const CartItem = ({ data }) => {
         alignItems: "center",
         columnGap: 2,
         rowGap: 1.5,
-        py: 3,
+        py: 2.5,
         borderBottom: 1,
         borderColor: "divider",
         gridTemplateColumns: { xs: "80px minmax(0, 1fr) auto", lg: "104px minmax(0, 1fr) 152px 128px 44px" },
@@ -40,7 +40,7 @@ export const CartItem = ({ data }) => {
         },
       }}
     >
-      <FoodImage src={productImage} alt={productName} sx={{ gridArea: "photo", aspectRatio: "1", borderRadius: 3 }} />
+      <Plate src={productImage} alt={productName} sx={{ gridArea: "photo" }} />
       <Box sx={{ gridArea: "info", overflowWrap: "anywhere" }}>
         <Typography variant="h6" component="h2">{productName}</Typography>
         {description && <Typography variant="body2" color="text.secondary">Орц: {description}</Typography>}
@@ -85,7 +85,7 @@ export const CartView = ({ children }) => {
           <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, borderTop: 1, borderColor: "divider" }}>
             {items.map((product) => <CartItem key={product.id} data={product} />)}
           </Box>
-          <Paper component="aside" aria-label="Захиалгын дүн" sx={{ p: 3, borderRadius: 5, position: { md: "sticky" }, top: { md: 100 } }}>
+          <Paper elevation={0} component="aside" aria-label="Захиалгын дүн" sx={{ p: 3, borderRadius: "14px", position: { md: "sticky" }, top: { md: 100 } }}>
             <Typography variant="h3" component="p" aria-live="polite">
               Нийт төлбөр: {money(getTotalCartAmount())}
             </Typography>

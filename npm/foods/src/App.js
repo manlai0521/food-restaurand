@@ -1,7 +1,7 @@
 import React from "react";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import "@fontsource/noto-serif-display/600.css";
+import "@fontsource/fira-sans-extra-condensed/700.css";
 import "@fontsource/golos-text/400.css";
 import "@fontsource/golos-text/600.css";
 import theme from "./theme";

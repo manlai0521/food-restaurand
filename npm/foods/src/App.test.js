@@ -63,7 +63,7 @@ afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
   ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/messages", "Санал хүсэлт"], ["/bruh", "Хуудас олдсонгүй"], ["/food/7", "Хуушуур"], ["/food/999", "Ийм хоол алга"], ["/my-orders", "Миний захиалга"],
-  ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "Qpay"],
+  ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "QPay"],
   ["/feedback", "Санал хүсэлт"], ["/login", "Админ тойм"], ["/home", "Админ тойм"], ["/signup", "Шинэ хаяг үүсгэх"],
   ["/admin", "Админ тойм"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
   ["/adminb", "Админ тойм"], ["/new", "Админ тойм"], ["/form", "Хоолны жагсаалт"], ["/create", "Хоол нэмэх"],
@@ -401,7 +401,9 @@ test("дууссан хоолыг зочин захиалж чадахгүй, с
   localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
   api.getFoods.mockResolvedValue([{ ...FOOD, available: 0 }, { ...FOOD, id: 8, productName: "Бууз", available: 1 }]);
   open("/");
-  expect(await screen.findByRole("button", { name: "Дууссан, Хуушуур" })).toBeDisabled();
+  const soldOut = (await screen.findByRole("heading", { level: 3, name: "Хуушуур" })).closest("article");
+  expect(within(soldOut).getByText("Дууссан")).toBeInTheDocument();
+  expect(within(soldOut).queryByRole("button")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 2, name: "Бууз" })).toBeInTheDocument(); // онцлох хоол нь байгаа хоол
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
 });
@@ -633,7 +635,7 @@ describe("онлайнд мэдээллийн сан холбогдоогүй ү
   test.each(["/qpay", "/card", "/feedback", "/login", "/signup", "/setup", "/my-orders", "/adminb"])("%s хаалттай", async (path) => {
     open(path);
     expect(await screen.findByRole("heading", { level: 1, name: "Энэ хэсэг хараахан нээгдээгүй" })).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Qpay QR код" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "QPay QR код" })).not.toBeInTheDocument();
   });
 });
 
@@ -654,7 +656,7 @@ test.each(["/option", "/qpay", "/card"])("цэс ачаалагдаагүй бо
   api.getFoods.mockRejectedValue(failWith(503, "Мэдээллийн сантай холбогдсонгүй"));
   open(path);
   expect(await screen.findByText(/Төлбөр битгий шилжүүлээрэй/)).toBeInTheDocument();
-  expect(screen.queryByRole("img", { name: "Qpay QR код" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("img", { name: "QPay QR код" })).not.toBeInTheDocument();
   expect(screen.queryByText(/Нийт төлбөр/)).not.toBeInTheDocument();
   api.getFoods.mockResolvedValue([{ ...FOOD, id: PRODUCTS[0].id, price: 9000 }]);
   click("button", "Дахин оролдох");
@@ -742,7 +744,7 @@ test("утасны дугаарт 8 цифр байхгүй бол илгээх�
   }
   type("Утасны дугаар", "+976 9911-2233");
   click("button", "Үргэлжлүүлэх");
-  expect(await screen.findByRole("heading", { level: 1, name: "Qpay" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "QPay" })).toBeInTheDocument();
 });
 
 test("нэр, үнэ нь адил хоёр хоолтой захиалга админд бүтнээрээ харагдана", async () => {

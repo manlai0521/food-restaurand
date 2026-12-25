@@ -11,10 +11,10 @@ export function CartBar() {
   if (count === 0) return null;
   return (
     <Paper
-      elevation={8}
+      elevation={0}
       sx={{
-        display: { xs: "flex", md: "none" }, position: "sticky", bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: "appBar", mt: 3, p: 1.5, pl: 2.5,
-        borderRadius: 999, border: 1, borderColor: "divider", alignItems: "center", justifyContent: "space-between", gap: 2,
+        display: { xs: "flex", md: "none" }, position: "sticky", bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: "appBar", mt: 3, p: 1, pl: 2.5,
+        borderRadius: "14px", bgcolor: "secondary.main", color: "secondary.contrastText", alignItems: "center", justifyContent: "space-between", gap: 2,
       }}
     >
       <Typography sx={{ fontWeight: 600 }}>{count} хоол, {money(getTotalCartAmount())}</Typography>

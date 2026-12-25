@@ -127,7 +127,7 @@ export default function FoodForm({ initial = EMPTY, submitLabel, onSubmit }) {
         <FoodImage
           src={foodImageUrl(values.image)}
           alt={values.image ? "Сонгосон зураг" : "Зураг сонгоогүй"}
-          sx={{ aspectRatio: "4 / 3", borderRadius: 3 }}
+          sx={{ aspectRatio: "4 / 3", borderRadius: "14px" }}
         />
         <input
           ref={fileInput} type="file" hidden accept={IMAGE_TYPES.join(",")}
