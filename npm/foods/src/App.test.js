@@ -16,7 +16,7 @@ jest.mock("./api", () => ({
   getFoods: jest.fn(), getFood: jest.fn(), createFood: jest.fn(), updateFood: jest.fn(),
   deleteFood: jest.fn(), signup: jest.fn(), setupAdmin: jest.fn(), login: jest.fn(), logout: jest.fn(), getSession: jest.fn(),
   createOrder: jest.fn(), getOrders: jest.fn(), updateOrder: jest.fn(), sendFeedback: jest.fn(), getFeedback: jest.fn(), setFeedbackSeen: jest.fn(), getStats: jest.fn(),
-  getWaiting: jest.fn(), trackOrder: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
+  getWaiting: jest.fn(), trackOrder: jest.fn(), getQpayMode: jest.fn(), getQpayInvoice: jest.fn(), checkQpayPaid: jest.fn(), setFoodAvailable: jest.fn(), onSignedOut: jest.fn(),
 }));
 
 const FOOD = { id: 7, productName: "Хуушуур", price: 12, description: "Үхрийн мах", productType: "2-р хоол", productImage: "" };
@@ -51,6 +51,7 @@ beforeEach(() => {
   api.getSession.mockResolvedValue(ADMIN);
   api.logout.mockResolvedValue(GUEST);
   api.createOrder.mockResolvedValue({ id: 31, total: 70 });
+  api.getQpayMode.mockResolvedValue("off");
   api.getOrders.mockResolvedValue([ORDER]);
   api.getStats.mockResolvedValue(NO_STATS);
   api.getFeedback.mockResolvedValue([MESSAGE]);
@@ -250,7 +251,7 @@ test("сагс хуудас дахин ачаалсны дараа хэвээр,
   await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
   fillContact();
   click("button", "Үргэлжлүүлэх");
-  click("button", "Захиалга илгээх");
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
   await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
   await waitFor(() => expect(savedCart()).toEqual({}));
   reload("/cart");
@@ -305,6 +306,7 @@ const openQpay = async () => {
   await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
   fillContact();
   click("button", "Үргэлжлүүлэх");
+  await screen.findByRole("button", { name: "Захиалга илгээх" });
 };
 
 test("захиалга илгээгдээгүй бол сагс үлдэж, дахин илгээхэд давхардахгүй", async () => {
@@ -843,4 +845,81 @@ test("админ үүсгэж байх үед буруу имэйл, сул ну
   expect(screen.getByLabelText("Нууц үг")).toBeInvalid();
   expect(screen.getByLabelText("Имэйл")).toHaveFocus();
   expect(api.setupAdmin).not.toHaveBeenCalled();
+});
+
+describe("QPay холбогдсон үед", () => {
+  const INVOICE = { paid: false, test: true, qrImage: "iVBORw0KGgo=", banks: [{ name: "Хаан банк", logo: "", link: "khanbank://q?qPay_QRcode=1" }] };
+  const TRACKED = { id: 31, createdAt: ORDER_AT, total: 24, tableName: "", payment: "qpay", status: "new", accepted: 0, paid: 0, testPaid: 0, items: [{ name: "Хуушуур", price: 12, count: 2 }] };
+  beforeEach(() => {
+    api.getQpayMode.mockResolvedValue("test");
+    api.getQpayInvoice.mockResolvedValue(INVOICE);
+    api.trackOrder.mockResolvedValue(TRACKED);
+  });
+  const orderAndPay = async () => {
+    localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
+    open("/option");
+    await screen.findByRole("button", { name: "Захиалаад төлөх" });
+    fillContact();
+    click("button", "Захиалаад төлөх");
+  };
+
+  test("захиалга илгээгдээд QR, банкны апп гарч, төлмөгц өөрөө шинэчлэгдэнэ", async () => {
+    await orderAndPay();
+    expect(await screen.findByRole("img", { name: "QPay QR код" })).toHaveAttribute("src", "data:image/png;base64,iVBORw0KGgo=");
+    expect(api.createOrder.mock.calls[0][0]).toMatchObject({ payment: "qpay", total: 24 });
+    expect(api.getQpayInvoice).toHaveBeenCalledWith(api.createOrder.mock.calls[0][0].key);
+    expect(screen.getByRole("link", { name: "Хаан банк" })).toHaveAttribute("href", "khanbank://q?qPay_QRcode=1");
+    expect(screen.getByText(/жинхэнэ мөнгө шилжихгүй/)).toBeInTheDocument();
+    api.trackOrder.mockResolvedValue({ ...TRACKED, paid: 1, testPaid: 1 });
+    Object.defineProperty(document, "hidden", { configurable: true, value: false }); // банкны аппаас буцаж ирсэн
+    await waitFor(() => {
+      fireEvent(document, new Event("visibilitychange"));
+      expect(screen.getByRole("heading", { level: 1, name: "Төлбөр төлөгдлөө" })).toBeInTheDocument();
+    });
+    expect(api.checkQpayPaid).not.toHaveBeenCalled(); // QPay-ээс байнга асуухгүй
+  });
+
+  afterEach(() => { delete document.hidden; });
+
+  test("төлбөр ороогүй бол хэлнэ, орсон бол баталгаажна", async () => {
+    await orderAndPay();
+    await screen.findByRole("img", { name: "QPay QR код" });
+    api.checkQpayPaid.mockResolvedValueOnce(false);
+    click("button", "Төлбөр шалгах");
+    expect(await screen.findByText(/Төлбөр хараахан ороогүй байна/)).toBeInTheDocument();
+    api.checkQpayPaid.mockResolvedValueOnce(true);
+    api.trackOrder.mockResolvedValue({ ...TRACKED, paid: 1, testPaid: 0 });
+    click("button", "Төлбөр шалгах");
+    expect(await screen.findByRole("heading", { level: 1, name: "Төлбөр төлөгдлөө" })).toBeInTheDocument();
+  });
+
+  test("QPay хариулахгүй бол захиалга үлдсэнийг хэлж, дахин оролдоход QR гарна", async () => {
+    api.getQpayInvoice.mockRejectedValueOnce({ response: { status: 502, data: { message: "QPay-тэй холбогдож чадсангүй." } } });
+    await orderAndPay();
+    expect(await screen.findByText(/Захиалга илгээгдсэн, гэхдээ төлбөрийн QR гарсангүй/)).toBeInTheDocument();
+    click("button", "Дахин оролдох");
+    expect(await screen.findByRole("img", { name: "QPay QR код" })).toBeInTheDocument();
+    expect(api.createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  test("тогтмол QR гарахгүй, дутуу төлбөрөө «Миний захиалга»-аас үргэлжлүүлнэ, өөр хөтчид нээгдэхгүй", async () => {
+    sessionStorage.setItem("food-contact", JSON.stringify({ name: "Бат", phone: "99112233", note: "", table: "" }));
+    localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
+    localStorage.setItem("food-orders", JSON.stringify([{ id: 31, key: "k" }]));
+    open("/qpay");
+    expect(await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" })).toBeInTheDocument();
+    cleanup();
+    open("/my-orders");
+    fireEvent.click(await screen.findByRole("link", { name: "QPay-ээр төлөх: захиалга 31" }));
+    expect(await screen.findByRole("img", { name: "QPay QR код" })).toBeInTheDocument();
+    cleanup();
+    open("/pay/99");
+    expect(await screen.findByRole("heading", { level: 1, name: "Захиалга олдсонгүй" })).toBeInTheDocument();
+  });
+
+  test("админ туршилтын төлбөрийг жинхэнээс ялгаж харна", async () => {
+    api.getOrders.mockResolvedValue([{ ...ORDER, paid: 1, testPaid: 1 }]);
+    open("/orders");
+    expect(await screen.findByText("Төлбөр орсон (туршилт)")).toBeInTheDocument();
+  });
 });

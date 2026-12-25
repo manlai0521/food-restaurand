@@ -2,8 +2,8 @@
 // Өмнө нь: cd ../foods && npx expo export:web
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import { createApp } from '../server/app.js';
 import { hashPassword } from '../server/auth.js';
 import { openDatabase } from '../server/db.js';
 import { createHandler } from '../server/online.js';
+import { createQpay } from '../server/qpay.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const build = path.join(here, '../foods/web-build');
@@ -40,8 +41,24 @@ const onlineApi = createHandler(vercel, { secureCookie: false, connect: () => {
     return createClient({ url: `file:${path.join(temp, 'online.db')}` });
 } });
 const ONLINE = 'http://food.example:19006';
+// QPay холбогдсон онлайн хувилбар. QPay-ийн оронд зааврынх нь хариуг буцаадаг хуурамч сервер: төлөгдмөгц callback дуудна.
+const PAY = 'http://pay.example:19006';
+const fakeQpay = { callback: '', paid: 0 };
+const qpay = createQpay({ clientId: 'shop', clientSecret: 'test', invoiceCode: 'SHOP', callbackBase: `${PAY}/api`, request: async (url, { body }) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/v2/auth/token') return Response.json({ access_token: 'token', expires_in: Date.now() / 1000 + 86400 });
+    if (pathname === '/v2/payment/check') return Response.json({ count: 1, rows: fakeQpay.paid ? [{ payment_status: 'PAID', payment_amount: String(fakeQpay.paid), payment_currency: 'MNT' }] : [] });
+    fakeQpay.callback = new URL(JSON.parse(body).callback_url).pathname;
+    const banks = [['Хаан банк', 'khanbank'], ['Голомт банк', 'golombank'], ['Худалдаа хөгжлийн банк', 'tdbbank'], ['Төрийн банк', 'statebank']];
+    return Response.json({
+        invoice_id: 'inv-1', qr_text: '', qr_image: readFileSync(path.join(here, '../foods/src/assets/products/khanbank.png')).toString('base64'),
+        urls: banks.map(([description, scheme]) => ({ name: scheme, description, logo: '', link: `${scheme}://q?qPay_QRcode=1` })),
+    });
+} });
+const payApi = createHandler({ TURSO_DATABASE_URL: 'libsql://connected' }, { secureCookie: false, qpay, connect: () => createClient({ url: `file:${path.join(temp, 'pay.db')}` }) });
 const site = createServer((req, res) => {
     if (req.headers.host === new URL(ONLINE).host && req.url.startsWith('/api/')) return onlineApi(req, res);
+    if (req.headers.host === new URL(PAY).host && req.url.startsWith('/api/')) return payApi(req, res);
     const file = path.join(build, path.normalize(new URL(req.url, HOME).pathname));
     const found = file.startsWith(build) && existsSync(file) && statSync(file).isFile() ? file : path.join(build, 'index.html');
     res.setHeader('Content-Type', TYPES[path.extname(found)] || 'application/octet-stream');
@@ -49,7 +66,7 @@ const site = createServer((req, res) => {
 }).listen(19006, '0.0.0.0');
 
 const isWebkit = process.env.BROWSER === 'webkit';
-const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP food.example 127.0.0.1'] }));
+const browser = await (isWebkit ? webkit.launch() : chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.example 127.0.0.1'] }));
 const problems = [];
 
 // Хуудсан дотор ажиллана: тасарсан бичиг, ирмэгээс гарсан элемент, эвдэрсэн зураг, хуруугаар дарахад жижиг товч.
@@ -160,6 +177,34 @@ async function visitor(page, shot) {
     await page.getByRole('button', { name: 'Илгээх' }).click();
     await page.getByText('Таны санал илгээгдлээ').waitFor();
     await shot('9-feedback');
+}
+
+// QPay: захиалга илгээгээд нэхэмжлэхээ хараад, төлбөр ормогц хуудас өөрөө мэдэгдэнэ
+async function qpayPayment(page, shot) {
+    fakeQpay.paid = 0;
+    await page.goto(page.site);
+    await page.getByRole('button', { name: 'Сагсанд нэмэх, Цуйван' }).click();
+    await page.goto(`${page.site}/option`);
+    await page.getByLabel('Нэр').fill('Жишээ Зочин');
+    await page.getByLabel('Утасны дугаар').fill('9900 0000');
+    await page.getByRole('button', { name: 'Захиалаад төлөх' }).click();
+    await page.getByRole('img', { name: 'QPay QR код' }).waitFor();
+    await shot('1-invoice', { full: true });
+    const bank = page.getByRole('link', { name: 'Хаан банк' });
+    assert.equal(await bank.isVisible(), page.viewportSize().width < 900); // банкны апп зөвхөн утсанд
+    await page.reload(); // банкны апп руу шилжээд буцаж ирсэн мэт
+    await page.getByRole('button', { name: 'Төлбөр шалгах' }).click();
+    await page.getByText(/Төлбөр хараахан ороогүй байна/).waitFor();
+    await shot('2-unpaid', { full: true });
+    fakeQpay.paid = 20;
+    const status = await new Promise((resolve, reject) => {
+        httpRequest({ port: 19006, path: fakeQpay.callback, method: 'POST', headers: { Host: new URL(PAY).host } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+    });
+    assert.equal(status, 200);
+    await page.getByRole('heading', { name: 'Төлбөр төлөгдлөө' }).waitFor();
+    await shot('3-paid');
+    await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
+    await page.getByText(/төлөгдсөн/).waitFor();
 }
 
 async function admin(page, shot, name) {
@@ -378,6 +423,8 @@ if (!isWebkit) {
     await visit('online', { ...phone, site: ONLINE, expected: /503/ }, online);
     vercel.TURSO_DATABASE_URL = 'libsql://connected';
     // Сайт алдааг өөрөө бас бичдэг. Угсарсан кодод AxiosError нэр нь ганц үсэг болсон байдаг.
+    await visit('qpay', { ...phone, site: PAY }, qpayPayment);
+    await visit('qpay-desktop', { ...desktop, site: PAY }, qpayPayment);
     await visit('online-down', { ...phone, site: ONLINE, expected: /503|^\w{1,2}$/ }, onlineDown);
     await visit('online-setup', { ...phone, site: ONLINE }, setup);
     await visit('online-visitor', { ...phone, site: ONLINE }, visitor);

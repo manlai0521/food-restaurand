@@ -38,6 +38,9 @@ export const deleteFood = (id) => api.delete(`/delete/${id}`);
 // order: { key, name, phone, note, table, payment, items: [{ id, count }], total }. Хариу: { id, total }
 export const createOrder = async (order) => (await api.post("/orders", order)).data;
 export const trackOrder = async (key) => (await api.get(`/orders/track/${key}`)).data; // { id, createdAt, total, tableName, payment, status, accepted, paid, items }
+export const getQpayMode = async () => (await api.get("/qpay")).data.mode; // "off" | "test" | "live"
+export const getQpayInvoice = async (key) => (await api.post(`/orders/track/${key}/qpay`)).data; // { paid: true } эсвэл { paid: false, qrImage, banks: [{ name, logo, link }], test }
+export const checkQpayPaid = async (key) => (await api.post(`/orders/track/${key}/paid`)).data.paid;
 export const getOrders = async () => (await api.get("/orders")).data;
 // change: { status, accepted, paid }, зөвхөн өөрчлөхөө өгнө
 export const updateOrder = (id, change) => api.put(`/orders/${id}`, change);

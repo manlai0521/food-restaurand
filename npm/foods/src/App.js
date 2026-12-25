@@ -16,6 +16,7 @@ import WaitForMenu, { SampleMenuNotice } from "./ui/WaitForMenu";
 import { Navbar } from "./components/navbar";
 import Shop from "./pages/shop/shop";
 import Food from "./pages/shop/food";
+import Pay from "./pages/pay";
 import MyOrders from "./pages/my-orders";
 import { Cart } from "./pages/cart/cart";
 import { Option } from "./pages/option";
@@ -62,6 +63,7 @@ function App() {
                 <Route path="/card" element={<Card />} />
                 <Route path="/qpay" element={<Qpay />} />
               </Route>
+              <Route path="/pay/:id" element={<Pay />} />
               <Route path="/my-orders" element={<MyOrders />} />
               <Route path="/feedback" element={<Feedback />} />
               <Route path="/login" element={<Login />} />

@@ -63,7 +63,7 @@ function Order({ order, onChange }) {
         <Typography variant="body2" color="text.secondary">{PAYMENT[order.payment]}</Typography>
       </Stack>
       <FormControlLabel
-        label={order.paid ? "Төлбөр орсон" : order.payment === "cash" ? "Бэлнээр авах" : "Төлбөр шалгаагүй"} sx={{ mt: 0.5 }}
+        label={order.paid ? (order.testPaid ? "Төлбөр орсон (туршилт)" : "Төлбөр орсон") : order.payment === "cash" ? "Бэлнээр авах" : "Төлбөр шалгаагүй"} sx={{ mt: 0.5 }}
         control={(
           <Checkbox
             color="secondary" checked={Boolean(order.paid)} disabled={busy} onChange={(event) => change({ paid: event.target.checked })}
