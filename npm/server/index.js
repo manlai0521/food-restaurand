@@ -1,6 +1,7 @@
 import { networkInterfaces } from 'node:os';
 import { createApp } from './app.js';
 import { DB_FILE, openDatabase } from './db.js';
+import { qpayFromEnv } from './qpay.js';
 
 // npm run start:lan: ижил Wi-Fi дахь утас, өөр компьютерээс нээгдэнэ
 const lan = process.argv.includes('--lan');
@@ -22,7 +23,7 @@ await db.start();
 
 // Сайт HTTPS дээр гарвал COOKIE_SECURE=true болгоно
 createApp(db, {
-    corsOrigins, secureCookie: COOKIE_SECURE === 'true', trustProxy: Number(TRUST_PROXY) || false, lan
+    corsOrigins, secureCookie: COOKIE_SECURE === 'true', trustProxy: Number(TRUST_PROXY) || false, lan, qpay: qpayFromEnv(process.env)
 }).listen(PORT, HOST, () => {
     console.log(`Server: http://${HOST}:${PORT}`)
     if (!lan) return;

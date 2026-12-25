@@ -3,6 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Card, Chip, Skeleton, Stack, Typography } from "@mui/material";
 import { trackOrder } from "../api";
 import { ShopContext } from "../context/shop-context";
+import useQpayMode, { isQpayOn } from "../hooks/useQpayMode";
 import { dateTime, money, place } from "../format";
 import Page from "../ui/Page";
 
@@ -13,6 +14,13 @@ const STATUS = {
   done: { label: "Бэлэн болсон", color: "secondary" },
   cancelled: { label: "Цуцлагдсан", color: "default" },
 };
+
+function PayLink({ id }) {
+  const { mode } = useQpayMode();
+  return isQpayOn(mode) && (
+    <Button component={RouterLink} to={`/pay/${id}`} variant="contained" sx={{ mt: 1.5 }} aria-label={`QPay-ээр төлөх: захиалга ${id}`}>QPay-ээр төлөх</Button>
+  );
+}
 
 export default function MyOrders() {
   const { myOrders } = useContext(ShopContext);
@@ -63,7 +71,8 @@ export default function MyOrders() {
               {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
             </Typography>
             {place(order) && <Typography color="text.secondary">{place(order)}</Typography>}
-            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}{order.paid ? ", төлөгдсөн" : order.payment === "cash" && order.status !== "cancelled" ? ", бэлнээр төлнө" : ""}</Typography>
+            <Typography sx={{ mt: 1, fontWeight: 600 }}>Нийт: {money(order.total)}{order.paid ? (order.testPaid ? ", төлөгдсөн (туршилт)" : ", төлөгдсөн") : order.payment === "cash" && order.status !== "cancelled" ? ", бэлнээр төлнө" : ""}</Typography>
+            {order.payment === "qpay" && !order.paid && order.status !== "cancelled" && <PayLink id={order.id} />}
           </Card>
           );
         })}

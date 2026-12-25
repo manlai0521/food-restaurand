@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors'
 import cookieParser from 'cookie-parser';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { isIPv4 } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import {
     normalizeEmail, sameCode, verifyPassword
 } from './auth.js';
 import { diskImages } from './images.js';
+import { MIN_AMOUNT } from './qpay.js';
 
 const TYPES = ["1-р хоол", "2-р хоол", "Уух зүйлс"];
 const DEFAULT_UPLOADS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'uploads');
@@ -120,10 +121,11 @@ function hasHost(origin, host) {
     }
 }
 
+// qpay: createQpay-ийн буцаасан зүйл. Байхгүй бол зочин тогтмол QR уншуулж, ажилтан төлбөрийг гараар шалгана.
 // sameSite: сайт, сервер хоёр нэг хаягтай (онлайн). setupCode: эхний админыг сайтаас үүсгэх код (онлайн).
 export function createApp(db, {
     uploadsDir = DEFAULT_UPLOADS_DIR, images = diskImages(uploadsDir), corsOrigins = DEFAULT_ORIGINS,
-    secureCookie = false, trustProxy = false, lan = false, sameSite = false, setupCode = ''
+    secureCookie = false, trustProxy = false, lan = false, sameSite = false, setupCode = '', qpay
 } = {}) {
 const app = express();
 // Прокси ард ажиллахад оролдлогын хязгаарыг зочин бүрийн хаягаар тоолно
@@ -338,6 +340,90 @@ app.get('/orders/track/:key', route(async (req) => {
     return order;
 }));
 
+//QPay. Нэхэмжлэх, төлбөрийг зөвхөн захиалгын түлхүүртэй хөтөч үзнэ.
+const invoiceByOrder = limiter('qpay-invoice', 20, 15 * MINUTE);
+const checkByOrder = limiter('qpay-check', 20, 15 * MINUTE);
+const STUCK_MS = 60 * 1000;
+
+app.get('/qpay', route(async () => ({ mode: !qpay ? 'off' : qpay.test ? 'test' : 'live' })));
+
+async function qpayOrder(key) {
+    if (!qpay) throw httpError(404, "QPay холбогдоогүй байна");
+    const order = await db.trackOrder(key);
+    if (!order || order.payment !== 'qpay') throw httpError(404, "Захиалга олдсонгүй");
+    return order;
+}
+
+const askQpay = async (action) => {
+    try {
+        return await action();
+    } catch (err) {
+        console.error(err);
+        throw httpError(502, "QPay-тэй холбогдож чадсангүй. Түр хүлээгээд дахин оролдоно уу");
+    }
+};
+
+// Callback, хөтчийн мэдээллийг төлбөрийн баталгаа гэж үзэхгүй: үргэлж QPay-ээс өөрөөс нь асууна
+async function checkPayment({ orderId, invoiceId, paidAt }, total) {
+    if (paidAt) return true;
+    if (!invoiceId || await askQpay(() => qpay.paidAmount(invoiceId)) < total) return false;
+    await db.markQpayPaid(orderId);
+    return true;
+}
+
+const shownInvoice = ({ qrImage, banks, test }) => ({ paid: false, qrImage, banks: JSON.parse(banks), test: Boolean(test) });
+
+app.post('/orders/track/:key/qpay', route(async (req) => {
+    const order = await qpayOrder(req.params.key);
+    if (order.paid) return { paid: true };
+    if (order.status === 'cancelled') throw httpError(409, "Захиалга цуцлагдсан тул төлөх шаардлагагүй");
+    if (order.total < MIN_AMOUNT) throw httpError(409, `QPay ${MIN_AMOUNT}₮-өөс бага дүн авдаггүй. Ажилтанд төлнө үү`);
+    const saved = await db.qpayInvoice(order.id);
+    if (saved?.invoiceId) return shownInvoice(saved);
+
+    await invoiceByOrder.use(order.id);
+    const secret = randomBytes(24).toString('hex');
+    const number = `${order.id}x${randomBytes(8).toString('hex')}`; // тусгай тэмдэгтгүй, давтагдахгүй
+    const now = Date.now();
+    const mine = await db.startQpayInvoice({
+        orderId: order.id, number, secretHash: hashToken(secret), startedAt: now, minStart: now - STUCK_MS, test: Number(qpay.test)
+    });
+    if (!mine) {
+        const other = await db.qpayInvoice(order.id);
+        if (other?.invoiceId) return shownInvoice(other);
+        throw httpError(503, "QR код бэлдэж байна. Түр хүлээгээд дахин оролдоно уу");
+    }
+    let invoice;
+    try {
+        invoice = await askQpay(() => qpay.createInvoice({ number, orderId: order.id, amount: order.total, secret }));
+    } catch (err) {
+        await db.dropQpayInvoice(number).catch((e) => console.error(e));
+        throw err;
+    }
+    if (!await db.saveQpayInvoice({ number, ...invoice })) throw httpError(503, "QR код бэлдэж байна. Түр хүлээгээд дахин оролдоно уу");
+    return shownInvoice({ ...invoice, banks: JSON.stringify(invoice.banks), test: qpay.test });
+}));
+
+// Зочин «Төлбөр шалгах» дарахад. QPay байнга асуухыг хориглодог тул сайт өөрөө давтаж дууддаггүй.
+app.post('/orders/track/:key/paid', route(async (req) => {
+    const order = await qpayOrder(req.params.key);
+    if (order.paid) return { paid: true };
+    const invoice = await db.qpayInvoice(order.id);
+    if (!invoice) return { paid: false };
+    await checkByOrder.use(order.id);
+    return { paid: await checkPayment(invoice, order.total) };
+}));
+
+// Төлөгдмөгц QPay дуудна. Заавар нь POST, зарим хувилбар нь GET илгээдэг.
+app.all('/qpay/callback/:secret', route(async (req, res) => {
+    const invoice = qpay && await db.qpayInvoiceBySecret(hashToken(req.params.secret));
+    if (!invoice) throw httpError(404, "Нэхэмжлэх олдсонгүй");
+    await checkByOrder.use(`callback ${invoice.orderId}`);
+    const paid = await checkPayment(invoice, await db.orderTotal(invoice.orderId));
+    if (!paid) res.status(202);
+    return { paid };
+}));
+
 app.get('/orders', requireAdmin, route(async () => db.orders()));
 
 app.get('/orders/waiting', requireAdmin, route(async () => db.waiting()));
@@ -351,8 +437,21 @@ app.put('/orders/:id', requireAdmin, smallJson, route(async (req) => {
     if (!valid) throw httpError(400, "Төлөв буруу байна");
     const result = await db.updateOrder(id, { status, accepted, paid });
     if (result.affectedRows === 0) throw httpError(404, "Захиалга олдсонгүй");
+    if (status === 'cancelled') await dropInvoice(id);
     return result;
 }));
+
+// Цуцалсан захиалгын QR-аар мөнгө төлүүлэхгүй. Амжилтгүй бол нэхэмжлэх үлдэж, төлбөр орвол захиалга дээр харагдана.
+async function dropInvoice(orderId) {
+    try {
+        const invoice = qpay && await db.qpayInvoice(orderId);
+        if (!invoice?.invoiceId || invoice.paidAt) return;
+        await qpay.cancelInvoice(invoice.invoiceId);
+        await db.dropQpayInvoice(invoice.number);
+    } catch (err) {
+        console.error(err);
+    }
+}
 
 //Санал хүсэлт. Илгээх нь нээлттэй, унших нь зөвхөн админд.
 const feedbackByIp = limiter('feedback', 10, 60 * MINUTE);

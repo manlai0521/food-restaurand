@@ -14,6 +14,7 @@ import { hashPassword, hashToken } from './auth.js';
 import { openDatabase } from './db.js';
 import { MENU } from './menu.js';
 import { createHandler, openTurso } from './online.js';
+import { createQpay, qpayFromEnv } from './qpay.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('test')]);
 const dataUrl = (bytes, type = 'png') => `data:image/${type};base64,${bytes.toString('base64')}`;
@@ -82,7 +83,7 @@ beforeEach(async () => {
     await mkdir(uploadsDir);
     dbFile = path.join(dir, 'data', 'food.db');
     await mkdir(path.dirname(dbFile));
-    if (remote) for (const table of ['order_items', 'orders', 'sessions', 'users', 'food', 'feedback', 'attempts', 'used_codes', 'images']) await raw(`DROP TABLE IF EXISTS ${table}`);
+    if (remote) for (const table of ['qpay_invoices', 'order_items', 'orders', 'sessions', 'users', 'food', 'feedback', 'attempts', 'used_codes', 'images']) await raw(`DROP TABLE IF EXISTS ${table}`);
     await reopen();
     await db.saveAdmin({ name: 'Админ', email: 'admin@example.com', passwordHash: adminHash });
     admin = await login('admin@example.com');
@@ -326,7 +327,7 @@ test('an order reaches the admin with the prices of the menu', async () => {
     const [{ createdAt, ...saved }] = await (await send('GET', '/orders')).json();
     assert.ok(Math.abs(Date.now() - createdAt) < 60000);
     assert.deepEqual(saved, {
-        id, customerName: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', tableName: '2', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0,
+        id, customerName: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', tableName: '2', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0, testPaid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
 });
@@ -442,7 +443,7 @@ test('a visitor follows an order with its key and sees no personal details', asy
     await send('PUT', `/orders/${id}`, { status: 'done' });
     const { createdAt, ...seen } = await (await guest('GET', `/orders/track/${body.key}`)).json();
     assert.deepEqual(seen, {
-        id, total: 40, tableName: '2', payment: 'qpay', status: 'done', accepted: 0, paid: 0,
+        id, total: 40, tableName: '2', payment: 'qpay', status: 'done', accepted: 0, paid: 0, testPaid: 0,
         items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
     });
     assert.equal((await guest('GET', `/orders/track/${'0'.repeat(32)}`)).status, 404);
@@ -740,4 +741,167 @@ test('online: odd picture names give no picture and no server error, and guests 
     }
     assert.equal((await ask('POST', '/food', { ...food, image: dataUrl(PNG) })).status, 401);
     stop();
+});
+
+// QPay-ийн заавар дахь хариунуудтай адил хуурамч сервер
+const QPAY = { clientId: 'shop', clientSecret: randomBytes(8).toString('hex'), invoiceCode: 'SHOP_INVOICE', callbackBase: 'https://shop.example/api' };
+function fakeQpay() {
+    const state = { tokens: 0, invoices: [], calls: [], paid: {}, down: false, rejectTokens: 0, cancelled: [], expiresIn: 86400 };
+    state.request = async (url, { method, headers, body }) => {
+        const { origin, pathname } = new URL(url);
+        assert.equal(origin, 'https://merchant-sandbox.qpay.mn');
+        state.calls.push(`${method} ${pathname}`);
+        if (state.down) throw new TypeError('fetch failed');
+        const data = body && JSON.parse(body);
+        if (pathname === '/v2/auth/token') {
+            assert.equal(headers.Authorization, `Basic ${Buffer.from(`${QPAY.clientId}:${QPAY.clientSecret}`).toString('base64')}`);
+            state.tokens += 1;
+            return Response.json({ token_type: 'bearer', access_token: `token${state.tokens}`, expires_in: Math.floor(Date.now() / 1000) + state.expiresIn });
+        }
+        if (state.rejectTokens > 0 || headers.Authorization !== `Bearer token${state.tokens}`) {
+            state.rejectTokens -= 1;
+            return Response.json({ status_code: 401, error: 'UnauthorizedError', message: 'UNAUTHORIZED_ERROR' }, { status: 401 });
+        }
+        if (pathname === '/v2/invoice') {
+            const invoice_id = `inv-${state.invoices.length + 1}`;
+            state.invoices.push(data);
+            return Response.json({
+                invoice_id, qr_text: '0002', qr_image: PNG.toString('base64'), qPay_shortUrl: 'https://s.qpay.mn/x',
+                urls: [
+                    { name: 'Khan bank', description: 'Хаан банк', logo: 'https://qpay.mn/q/logo/khanbank.png', link: 'khanbank://q?qPay_QRcode=0002' },
+                    { name: 'bad', description: 'bad', logo: 'javascript:1', link: 'javascript:alert(1)' },
+                ],
+            });
+        }
+        if (pathname === '/v2/payment/check') {
+            assert.equal(data.object_type, 'INVOICE');
+            const rows = state.paid[data.object_id];
+            if (!rows) return Response.json({ status_code: 422, error: 'NotfoundError', message: 'PAYMENT_NOTFOUND' }, { status: 422 });
+            return Response.json({ count: rows.length, rows });
+        }
+        if (method === 'DELETE') { state.cancelled.push(pathname.split('/').at(-1)); return new Response('', { status: 200 }); }
+        return Response.json({}, { status: 404 });
+    };
+    handler = createApp(db, { uploadsDir, qpay: createQpay({ ...QPAY, request: state.request }) });
+    return state;
+}
+const pays = (amount, status = 'PAID') => ({ payment_id: '1', payment_status: status, payment_amount: String(amount), payment_currency: 'MNT' });
+const place = async (change) => { const body = order(change); assert.equal((await guest('POST', '/orders', body)).status, 201); return body.key; };
+const pay = (key) => guest('POST', `/orders/track/${key}/qpay`);
+const isPaid = async (key) => (await (await guest('POST', `/orders/track/${key}/paid`)).json()).paid;
+const track = async (key) => (await guest('GET', `/orders/track/${key}`)).json();
+const callbackPath = (qpay, n = 0) => new URL(qpay.invoices[n].callback_url).pathname.replace('/api', '');
+
+test('qpay: without settings it is off, and payment stays with the staff', async () => {
+    assert.deepEqual(await (await guest('GET', '/qpay')).json(), { mode: 'off' });
+    assert.equal((await pay(await place())).status, 404);
+    assert.equal(qpayFromEnv({ QPAY_CLIENT_ID: 'a', QPAY_CLIENT_SECRET: 'b' }), undefined);
+});
+
+test('qpay: an order gets one invoice with the amount of the menu, also when asked twice at once', async () => {
+    const qpay = fakeQpay();
+    assert.deepEqual(await (await guest('GET', '/qpay')).json(), { mode: 'test' });
+    const key = await place();
+    const answers = await Promise.all([pay(key), pay(key), pay(key)]);
+    assert.ok(answers.some(({ status }) => status === 200));
+    assert.ok(answers.every(({ status }) => status === 200 || status === 503));
+    const res = await pay(key);
+    assert.deepEqual(await res.json(), {
+        paid: false, test: true, qrImage: PNG.toString('base64'),
+        banks: [{ name: 'Хаан банк', logo: 'https://qpay.mn/q/logo/khanbank.png', link: 'khanbank://q?qPay_QRcode=0002' }],
+    });
+    assert.equal(qpay.invoices.length, 1);
+    const [{ amount, invoice_code: code, sender_invoice_no: number, callback_url: callback }] = qpay.invoices;
+    assert.equal(amount, 40);
+    assert.equal(code, 'SHOP_INVOICE');
+    assert.match(number, /^[a-z0-9]+$/);
+    assert.match(callback, /^https:\/\/shop\.example\/api\/qpay\/callback\/[0-9a-f]{48}$/);
+    await pay(await place());
+    assert.equal(qpay.tokens, 1); // token-ийг дахин ашиглана
+    assert.notEqual(qpay.invoices[1].sender_invoice_no, number);
+});
+
+test('qpay: the callback alone proves nothing, only what QPay answers counts', async () => {
+    const qpay = fakeQpay();
+    const key = await place();
+    await pay(key);
+    assert.equal((await guest('POST', `/qpay/callback/${'0'.repeat(48)}`)).status, 404);
+    assert.equal((await guest('POST', callbackPath(qpay), { payment_status: 'PAID' })).status, 202);
+    for (const rows of [[pays(39)], [pays(40, 'FAILED')], [{ ...pays(40), payment_currency: 'USD' }]]) {
+        qpay.paid['inv-1'] = rows;
+        assert.equal(await isPaid(key), false);
+    }
+    assert.equal((await track(key)).paid, 0);
+    qpay.paid['inv-1'] = [pays(40)];
+    assert.equal((await guest('GET', callbackPath(qpay))).status, 200);
+    const { paid, testPaid } = await track(key);
+    assert.deepEqual({ paid, testPaid }, { paid: 1, testPaid: 1 });
+    assert.deepEqual(await (await pay(key)).json(), { paid: true });
+    const checks = qpay.calls.length;
+    await guest('POST', callbackPath(qpay)); // давтсан мэдэгдэл
+    assert.equal(qpay.calls.length, checks);
+});
+
+test('qpay: the guest can ask again when the callback did not arrive, but not without end', async () => {
+    const qpay = fakeQpay();
+    const key = await place();
+    assert.equal(await isPaid(key), false);
+    await pay(key);
+    for (let i = 0; i < 20; i += 1) assert.equal(await isPaid(key), false);
+    assert.equal((await guest('POST', `/orders/track/${key}/paid`)).status, 429);
+    qpay.paid['inv-1'] = [pays(40)];
+    assert.equal((await guest('POST', callbackPath(qpay))).status, 200);
+    assert.equal(await isPaid(key), true);
+});
+
+test('qpay: a token refused early is replaced once, an expired one is renewed', async () => {
+    const qpay = fakeQpay();
+    await pay(await place());
+    qpay.rejectTokens = 1;
+    assert.equal((await pay(await place())).status, 200);
+    assert.equal(qpay.tokens, 2);
+    qpay.expiresIn = 0;
+    qpay.rejectTokens = 1;
+    assert.equal((await pay(await place())).status, 200);
+    assert.equal((await pay(await place())).status, 200);
+    assert.equal(qpay.tokens, 4);
+});
+
+test('qpay: when it is down the order stays, and works again without leaking the secret', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const qpay = fakeQpay();
+    qpay.down = true;
+    const key = await place();
+    const res = await pay(key);
+    assert.equal(res.status, 502);
+    assert.match((await res.json()).message, /QPay-тэй холбогдож чадсангүй/);
+    qpay.down = false;
+    qpay.rejectTokens = 2;
+    assert.equal((await pay(key)).status, 502);
+    qpay.rejectTokens = 0;
+    assert.equal((await pay(key)).status, 200);
+    const log = logged.mock.calls.map(({ arguments: args }) => args.map(String).join(' ')).join('\n');
+    assert.ok(!log.includes(QPAY.clientSecret) && !log.includes('Basic '));
+});
+
+test('qpay: a cancelled order cannot be paid, a cash or tiny order gets no invoice', async () => {
+    const qpay = fakeQpay();
+    const key = await place();
+    await pay(key);
+    const { id } = await track(key);
+    assert.equal((await send('PUT', `/orders/${id}`, { status: 'cancelled' })).status, 200);
+    assert.deepEqual(qpay.cancelled, ['inv-1']);
+    assert.equal((await pay(key)).status, 409);
+    await send('PUT', `/orders/${id}`, { status: 'new' }); // буцааж нээвэл шинэ нэхэмжлэх гарна
+    assert.equal((await pay(key)).status, 200);
+    assert.equal(qpay.invoices.length, 2);
+    assert.equal((await pay(await place({ payment: 'cash' }))).status, 404);
+    await send('PUT', '/update/1', { ...food, name: 'Ус', price: 5 });
+    assert.equal((await pay(await place({ items: [{ id: 1, count: 1 }], total: 5 }))).status, 409);
+});
+
+test('qpay: passwords go only to QPay itself', () => {
+    assert.throws(() => createQpay({ ...QPAY, url: 'https://merchant.qpay.mn.evil.example' }));
+    assert.equal(createQpay({ ...QPAY, url: 'https://merchant.qpay.mn' }).test, false);
+    assert.equal(createQpay(QPAY).test, true);
 });

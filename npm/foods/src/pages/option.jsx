@@ -8,6 +8,7 @@ import { useAuth } from "../context/auth-context";
 import { ShopContext } from "../context/shop-context";
 import { money } from "../format";
 import usePlaceOrder from "../hooks/usePlaceOrder";
+import useQpayMode, { isQpayOn } from "../hooks/useQpayMode";
 import OrderDone from "../ui/OrderDone";
 import Page from "../ui/Page";
 import { EmptyCart } from "./cart/cart-item";
@@ -77,6 +78,8 @@ export const Option = () => {
   const { order, saving, failure, send } = usePlaceOrder("cash");
   const [payment, setPayment] = useState("qpay");
   const [errors, setErrors] = useState({});
+  const { mode: qpayMode, known } = useQpayMode();
+  const sendsNow = payment === "cash" || (payment === "qpay" && isQpayOn(qpayMode));
   const empty = getTotalCartCount() === 0;
 
   const handleInput = ({ target }) => {
@@ -84,7 +87,7 @@ export const Option = () => {
     setErrors((prev) => ({ ...prev, [target.name]: undefined }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const found = validate(values, place);
     const firstInvalid = ["table", "name", "phone"].find((name) => found[name]);
@@ -98,10 +101,11 @@ export const Option = () => {
       table: place === "table" ? values.table.trim() : "",
     };
     setContact(details);
-    if (payment === "cash") send(details); // төлбөрийн хуудас хэрэггүй
+    if (payment === "cash" || (payment === "qpay" && isQpayOn(qpayMode ?? await known()))) send(details, payment); // QPay-ийн нэхэмжлэх захиалгын дугаартай тул эхлээд илгээнэ
     else navigate(`/${payment}`);
   };
 
+  if (order && payment === "qpay") return <Navigate to={`/pay/${order.id}`} replace />;
   if (order) return <OrderDone order={order}>Төлбөрөө хоолоо авахдаа бэлнээр төлнө.</OrderDone>;
 
   return (
@@ -149,7 +153,7 @@ export const Option = () => {
           <Choices id="payment-label" label="Төлбөрийн төрөл" choices={API_URL === ONLINE_URL ? CHOICES.filter(({ value }) => value !== "card") : CHOICES} value={payment} onChange={setPayment} />
           {failure && <Alert severity="error">{failure}</Alert>}
           <Button type="submit" variant="contained" size="large" disabled={saving}>
-            {payment === "cash" ? (saving ? "Илгээж байна…" : "Захиалга илгээх") : "Үргэлжлүүлэх"}
+            {!sendsNow ? "Үргэлжлүүлэх" : saving ? "Илгээж байна…" : payment === "qpay" ? "Захиалаад төлөх" : "Захиалга илгээх"}
           </Button>
         </Stack>
       )}

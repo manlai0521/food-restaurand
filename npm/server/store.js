@@ -50,6 +50,18 @@ const TABLES = [
         until INTEGER NOT NULL
     )`,
     'CREATE TABLE IF NOT EXISTS used_codes (codeHash TEXT PRIMARY KEY)',
+    // QPay-ийн нэхэмжлэх, захиалга бүрд нэг. invoiceId нь NULL: яг одоо үүсгэж байна
+    `CREATE TABLE IF NOT EXISTS qpay_invoices (
+        orderId INTEGER PRIMARY KEY REFERENCES orders (id) ON DELETE CASCADE,
+        number TEXT NOT NULL,
+        secretHash TEXT NOT NULL UNIQUE,
+        startedAt INTEGER NOT NULL,
+        test INTEGER NOT NULL CHECK (test IN (0, 1)),
+        invoiceId TEXT,
+        qrImage TEXT,
+        banks TEXT,
+        paidAt INTEGER
+    )`,
     // Онлайнд файл хадгалах дискгүй тул хоолны зураг санд байна
     `CREATE TABLE IF NOT EXISTS images (
         name TEXT PRIMARY KEY,
@@ -71,6 +83,8 @@ const COLUMNS = [
 
 const ORDER_ITEMS = `SELECT orderId, name, price, count FROM order_items`;
 const HOUR = 60 * 60 * 1000;
+// Туршилтын QPay-ээр төлсөн: жинхэнэ мөнгө ороогүй
+const TEST_PAID = 'EXISTS (SELECT 1 FROM qpay_invoices WHERE orderId = orders.id AND test = 1 AND paidAt IS NOT NULL) AS testPaid';
 
 // Хаана ч ижил ажиллах сан. driver: { query(sql, args) → мөрүүд, batch([[sql, args]]) → бүгд эсвэл юу ч үгүй, close() }
 export function createStore(driver) {
@@ -212,7 +226,7 @@ export function createStore(driver) {
         // Захиалагч өөрийн түлхүүрээр төлөвөө харна. Нэр, утас, тэмдэглэл гарахгүй.
         trackOrder: async (key) => {
             const [orders, items] = await together([
-                ['SELECT id, createdAt, total, tableName, payment, status, accepted, paid FROM orders WHERE requestKey = :key', { key }],
+                [`SELECT id, createdAt, total, tableName, payment, status, accepted, paid, ${TEST_PAID} FROM orders WHERE requestKey = :key`, { key }],
                 [`${ORDER_ITEMS} WHERE orderId = (SELECT id FROM orders WHERE requestKey = :key) ORDER BY rowid`, { key }],
             ]);
             return withItems(orders, items)[0];
@@ -221,7 +235,7 @@ export function createStore(driver) {
             // Шинэ захиалга хэзээ ч жагсаалтаас үлдэхгүй: эхэнд нь гарна
             const latest = "FROM orders ORDER BY status = 'new' DESC, id DESC LIMIT 200";
             const [orders, items] = await together([
-                [`SELECT id, createdAt, customerName, phone, note, tableName, payment, total, status, accepted, paid ${latest}`],
+                [`SELECT id, createdAt, customerName, phone, note, tableName, payment, total, status, accepted, paid, ${TEST_PAID} ${latest}`],
                 [`${ORDER_ITEMS} WHERE orderId IN (SELECT id ${latest}) ORDER BY rowid`],
             ]);
             return withItems(orders, items);
@@ -231,6 +245,27 @@ export function createStore(driver) {
             const optional = (value) => (value === undefined ? null : Number(value));
             return change(`UPDATE orders SET status = COALESCE(:status, status), accepted = COALESCE(:accepted, accepted),
                            paid = COALESCE(:paid, paid) WHERE id = :id RETURNING id`, { id, status, accepted: optional(accepted), paid: optional(paid) });
+        },
+
+        orderTotal: async (id) => (await one('SELECT total FROM orders WHERE id = :id', { id })).total,
+        qpayInvoice: (orderId) => one('SELECT * FROM qpay_invoices WHERE orderId = :orderId', { orderId }),
+        qpayInvoiceBySecret: (secretHash) => one('SELECT * FROM qpay_invoices WHERE secretHash = :secretHash', { secretHash }),
+        // Нэг захиалгад зэрэг хоёр нэхэмжлэх үүсгэхгүй. false: өөр хүсэлт үүсгэж байна, эсвэл үүссэн. Гацсан бол minStart-аас хойш дахин авна.
+        startQpayInvoice: async (invoice) => (await change(`INSERT INTO qpay_invoices (orderId, number, secretHash, startedAt, test)
+            VALUES (:orderId, :number, :secretHash, :startedAt, :test)
+            ON CONFLICT (orderId) DO UPDATE SET number = excluded.number, secretHash = excluded.secretHash,
+                startedAt = excluded.startedAt, test = excluded.test
+            WHERE invoiceId IS NULL AND startedAt < :minStart RETURNING orderId`, invoice)).affectedRows === 1,
+        // false: энэ хооронд өөр хүсэлт дахин эхлүүлсэн
+        saveQpayInvoice: async ({ number, invoiceId, qrImage, banks }) => (await change(`UPDATE qpay_invoices
+            SET invoiceId = :invoiceId, qrImage = :qrImage, banks = :banks WHERE number = :number RETURNING orderId`,
+        { number, invoiceId, qrImage, banks: JSON.stringify(banks) })).affectedRows === 1,
+        dropQpayInvoice: async (number) => { await all('DELETE FROM qpay_invoices WHERE number = :number AND paidAt IS NULL', { number }); },
+        markQpayPaid: async (orderId) => {
+            await together([
+                ['UPDATE qpay_invoices SET paidAt = COALESCE(paidAt, :now) WHERE orderId = :orderId', { orderId, now: Date.now() }],
+                ['UPDATE orders SET paid = 1 WHERE id = :orderId', { orderId }],
+            ]);
         },
         waiting: () => one(`SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS latest,
                             (SELECT COUNT(*) FROM feedback WHERE seen = 0) AS feedback
