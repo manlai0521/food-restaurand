@@ -11,7 +11,7 @@ export const palette = {
 };
 
 // Гарчгийн фонт ө, ү-тэй байх ёстой. ₮ энэ фонтод байхгүй тул Golos Text-ээс авна.
-const display = '"Fira Sans Extra Condensed", "Golos Text", "Arial Narrow", sans-serif';
+const display = '"Fira Sans Extra Condensed", "Heading Fallback", "Golos Text", sans-serif';
 const body = '"Golos Text", "Segoe UI", Tahoma, sans-serif';
 const heading = { fontFamily: display, fontWeight: 700, letterSpacing: "0" };
 

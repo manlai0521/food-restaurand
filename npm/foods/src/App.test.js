@@ -108,7 +108,7 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   type(/CVC/, "123");
   click("button", "Зөвшөөрөх");
   expect(await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" })).toBeInTheDocument();
-  expect(screen.getByText("Захиалгын дугаар: 31")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Захиалгын дугаар: 31" })).toBeInTheDocument();
   const { id } = (await api.getFoods.mock.results[0].value).find((food) => food.productName === "Americano");
   expect(api.createOrder).toHaveBeenCalledWith({
     key: expect.stringMatching(/^\w{32}$/), name: "Бат", phone: "9911 2233", note: "", table: "", payment: "card",

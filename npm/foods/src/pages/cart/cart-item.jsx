@@ -6,15 +6,16 @@ import { ShopContext } from "../../context/shop-context";
 import { money } from "../../format";
 import Page from "../../ui/Page";
 import Plate from "../../ui/Plate";
+import PlateMessage from "../../ui/PlateMessage";
 import { Stepper } from "../../ui/Stepper";
 
 // failure: илгээх үед сагсанд байсан бүх хоол дууссан бол шалтгаан нь
 export const EmptyCart = ({ failure }) => (
-  <Stack spacing={3} sx={{ py: { xs: 4, md: 8 }, alignItems: "flex-start" }}>
+  <PlateMessage>
     {failure && <Alert severity="error">{failure}</Alert>}
     <Typography variant="h3" component="p">Захиалга хоосон байна</Typography>
     <Button component={RouterLink} to="/" variant="contained">Цэс үзэх</Button>
-  </Stack>
+  </PlateMessage>
 );
 
 export const CartItem = ({ data }) => {
