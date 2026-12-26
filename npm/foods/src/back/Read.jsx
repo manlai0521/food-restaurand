@@ -70,7 +70,7 @@ export default function Read() {
           <Box sx={{ display: "grid", gap: { xs: 4, md: 7 }, gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 1fr)" }, alignItems: "center" }}>
             <FoodImage
               src={foodImageUrl(food.productImage)} alt={food.productName}
-              sx={{ aspectRatio: "1 / 1", borderRadius: 5 }}
+              sx={{ aspectRatio: "1 / 1", borderRadius: "14px" }}
             />
             <Box sx={{ overflowWrap: "anywhere" }}>
               <Typography color="text.secondary">{food.productType}</Typography>

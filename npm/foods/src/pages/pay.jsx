@@ -93,9 +93,9 @@ export default function Pay() {
                     <li key={link}>
                       <Button
                         href={link} variant="outlined" color="inherit" fullWidth
-                        sx={{ justifyContent: "flex-start", gap: 1.25, px: 1.5, minHeight: 56, borderRadius: 3, borderColor: "divider", textAlign: "left", lineHeight: 1.25 }}
+                        sx={{ justifyContent: "flex-start", gap: 1.25, px: 1.5, minHeight: 56, borderRadius: "10px", borderColor: "divider", textAlign: "left", lineHeight: 1.25 }}
                       >
-                        {logo && <Box component="img" src={logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} sx={{ width: 32, height: 32, borderRadius: 1.5, flexShrink: 0 }} />}
+                        {logo && <Box component="img" src={logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} sx={{ width: 32, height: 32, borderRadius: "8px", flexShrink: 0 }} />}
                         <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{name}</Box>
                       </Button>
                     </li>
@@ -105,7 +105,7 @@ export default function Pay() {
             )}
             <Box>
               <Typography sx={{ mb: 1.5 }}>Банкны аппынхаа QR уншигчаар уншуулна уу.</Typography>
-              <Box sx={{ bgcolor: "common.white", p: 2.5, borderRadius: "20px", maxWidth: 328 }}>
+              <Box sx={{ bgcolor: "common.white", border: 1, borderColor: "divider", p: 2.5, borderRadius: "20px", maxWidth: 328 }}>
                 <Box component="img" src={qr} alt="QPay QR код" sx={{ display: "block", width: "100%", aspectRatio: "1" }} />
               </Box>
               <Button component="a" href={qr} download={`qpay-${id}.png`} color="secondary" startIcon={<DownloadIcon />} sx={{ mt: 1 }}>QR зургийг хадгалах</Button>

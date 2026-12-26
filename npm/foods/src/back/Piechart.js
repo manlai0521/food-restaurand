@@ -27,7 +27,7 @@ function Week({ days }) {
         return (
           <Box key={day.start} component="li" sx={{ display: "grid", gridTemplateColumns: "76px minmax(0, 1fr) 124px", gap: 1.5, alignItems: "center" }}>
             <Typography variant="body2" color="text.secondary">{name}</Typography>
-            <Box aria-hidden sx={{ height: 14, borderRadius: 1, bgcolor: "secondary.main", width: `${(day.revenue / most) * 100}%`, minWidth: 2 }} />
+            <Box aria-hidden sx={{ height: 14, borderRadius: "4px", bgcolor: "secondary.main", width: `${(day.revenue / most) * 100}%`, minWidth: 2 }} />
             <Typography variant="body2" sx={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(day.revenue)} ({day.orders})</Typography>
           </Box>
         );
@@ -53,7 +53,7 @@ export default function Piechart() {
 
   const most = stats?.top[0]?.count;
   return (
-    <Page title="Анализ" intro="Цуцалсан захиалгыг тооцоогүй. Төлбөр орсныг сайт шалгадаггүй.">
+    <Page title="Анализ" intro="Цуцалсан захиалгыг тооцоогүй. Төлөгдөөгүй захиалга ч орсон.">
       {failed && (
         <Alert severity="error" action={<Button color="inherit" onClick={load}>Дахин оролдох</Button>}>
           Тоон мэдээллийг ачаалж чадсангүй.
@@ -84,7 +84,7 @@ export default function Piechart() {
                   <span>{food.name}</span>
                   <Box component="span" sx={{ whiteSpace: "nowrap" }}>{food.count} ширхэг, {money(food.revenue)}</Box>
                 </Stack>
-                <Box aria-hidden sx={{ mt: 0.75, height: 10, borderRadius: 1, bgcolor: "secondary.main", width: `${(food.count / most) * 100}%` }} />
+                <Box aria-hidden sx={{ mt: 0.75, height: 10, borderRadius: "4px", bgcolor: "secondary.main", width: `${(food.count / most) * 100}%` }} />
               </li>
             ))}
           </Box>

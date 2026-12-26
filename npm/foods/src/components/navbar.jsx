@@ -40,7 +40,7 @@ export const Navbar = () => {
         <Toolbar disableGutters sx={{ gap: 1, minHeight: { xs: 64, md: 76 } }}>
           <Typography
             component={RouterLink} to="/" variant="h3"
-            sx={{ color: "text.primary", textDecoration: "none", mr: { md: 5 } }}
+            sx={{ color: "secondary.main", textDecoration: "none", fontSize: { xs: "2rem", md: "2.25rem" }, lineHeight: 1, mr: { md: 5 } }}
           >
             Хоол
           </Typography>
@@ -49,7 +49,7 @@ export const Navbar = () => {
             {links.map(({ to, label, end }) => (
               <Button
                 key={to} component={NavLink} to={to} end={end} color="inherit"
-                sx={{ color: "text.secondary", "&.active": { color: "text.primary", bgcolor: "background.paper" } }}
+                sx={{ px: 1.75, color: "text.primary", "&.active": { color: "secondary.main", bgcolor: "background.paper" } }}
               >
                 {label}
               </Button>
@@ -59,10 +59,10 @@ export const Navbar = () => {
           <Box sx={{ flexGrow: 1 }} />
 
           <IconButton component={RouterLink} to="/cart" color="inherit" aria-label={`Сагс, ${count} хоол`}>
-            <Badge badgeContent={count} color="primary" sx={{ "& .MuiBadge-badge": { top: 3, right: 5 } }}><ShoppingBagOutlinedIcon /></Badge>
+            <Badge badgeContent={count} color="primary" sx={{ "& .MuiBadge-badge": { top: 1, right: 4 } }}><ShoppingBagOutlinedIcon /></Badge>
           </IconButton>
           <Button
-            {...(user ? { onClick: handleLogout, variant: "outlined" } : { component: RouterLink, to: "/login", variant: "contained" })}
+            {...(user ? { onClick: handleLogout, variant: "outlined" } : { component: RouterLink, to: "/login", variant: "outlined" })}
             color="secondary" sx={{ display: { xs: "none", md: "inline-flex" } }}
           >
             {user ? "Гарах" : "Нэвтрэх"}
@@ -73,22 +73,22 @@ export const Navbar = () => {
         </Toolbar>
       </Container>
 
-      <Drawer anchor="right" open={open} onClose={close}>
+      <Drawer anchor="right" open={open} onClose={close} slotProps={{ paper: { "aria-label": "Цэс", sx: { bgcolor: "background.default" } } }}>
         <Box component="nav" aria-label="Гар утасны цэс" sx={{ width: 280, p: 2 }}>
           <Box sx={{ textAlign: "right" }}>
             <IconButton aria-label="Цэс хаах" onClick={close}><CloseIcon /></IconButton>
           </Box>
-          <List>
+          <List component="div">
             {[...links, ...(user ? [] : [{ to: "/login", label: "Нэвтрэх" }])].map(({ to, label, end }) => (
               <ListItemButton
                 key={to} component={NavLink} to={to} end={end} onClick={close}
-                sx={{ borderRadius: 2, "&.active": { bgcolor: "divider" } }}
+                sx={{ borderRadius: "10px", "&.active": { bgcolor: "background.paper", color: "secondary.main" } }}
               >
                 <ListItemText primary={label} />
               </ListItemButton>
             ))}
             {user && (
-              <ListItemButton onClick={handleLogout} sx={{ borderRadius: 2 }}>
+              <ListItemButton onClick={handleLogout} sx={{ borderRadius: "10px" }}>
                 <ListItemText primary="Гарах" />
               </ListItemButton>
             )}

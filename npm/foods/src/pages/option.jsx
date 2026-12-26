@@ -19,7 +19,7 @@ const PLACES = [
 ];
 // Картын хуудас туршилтынх: онлайнд хүн жинхэнэ картаа бичихээс сэргийлж харуулахгүй
 const CHOICES = [
-  { value: "qpay", label: "Qpay", hint: "QR код уншуулах" },
+  { value: "qpay", label: "QPay", hint: "QR код уншуулах" },
   { value: "cash", label: "Бэлнээр", hint: "Хоолоо авахдаа төлнө" },
   { value: "card", label: "Карт", hint: "Туршилтын хуудас, төлбөр авахгүй" },
 ];
@@ -53,7 +53,7 @@ function Choices({ id, label, choices, value, onChange }) {
               </Box>
             )}
             sx={{
-              m: 0, p: 1.5, border: 1, borderRadius: 3, bgcolor: "background.paper",
+              m: 0, p: 1.5, border: 1, borderRadius: "10px", bgcolor: "background.paper",
               borderColor: value === choice.value ? "secondary.main" : "divider",
             }}
           />

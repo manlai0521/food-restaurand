@@ -67,7 +67,7 @@ function FoodTable({ foods, ...actions }) {
               <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{money(food.price)}</TableCell>
               <TableCell sx={{ color: "text.secondary", overflowWrap: "anywhere", minWidth: 180 }}>{food.description}</TableCell>
               <TableCell>
-                <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 64, height: 64, borderRadius: 2 }} />
+                <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 64, height: 64, borderRadius: "10px" }} />
               </TableCell>
               <TableCell>{food.productType}</TableCell>
               <TableCell><AvailableSwitch food={food} {...actions} /></TableCell>
@@ -89,7 +89,7 @@ function FoodCards({ foods, ...actions }) {
       {foods.map((food) => (
         <Card key={food.id} component="li" sx={{ p: 2 }}>
           <Stack direction="row" spacing={2}>
-            <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 88, height: 88, flexShrink: 0, borderRadius: 3 }} />
+            <FoodImage src={foodImageUrl(food.productImage)} alt={food.productName} sx={{ width: 88, height: 88, flexShrink: 0, borderRadius: "10px" }} />
             <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
               <Typography variant="h6" component="h2">{food.productName}</Typography>
               <Typography>Үнэ: {money(food.price)}</Typography>

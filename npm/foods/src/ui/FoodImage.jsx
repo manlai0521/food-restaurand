@@ -13,5 +13,5 @@ export default function FoodImage({ src, alt, loading = "lazy", sx }) {
       </Box>
     );
   }
-  return <Box component="img" src={src} alt={alt} loading={loading} onError={() => setFailedSrc(src)} sx={base} />;
+  return <Box component="img" decoding="async" src={src} alt={alt} loading={loading} onError={() => setFailedSrc(src)} sx={base} />;
 }

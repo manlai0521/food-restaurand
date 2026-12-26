@@ -27,11 +27,11 @@ function Qpay() {
   const empty = getTotalCartCount() === 0;
   return (
     <NeedsContact>
-      <Page title="Qpay" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="sm">
+      <Page title="QPay" intro={empty ? undefined : `Нийт төлбөр: ${money(getTotalCartAmount())}`} maxWidth="sm">
         {empty ? <EmptyCart failure={failure} /> : (
           <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
-            <Box sx={{ bgcolor: "common.white", p: 3, borderRadius: 5, width: "100%", maxWidth: 328 }}>
-              <Box component="img" src={qrCode} alt="Qpay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />
+            <Box sx={{ bgcolor: "common.white", border: 1, borderColor: "divider", p: 3, borderRadius: "14px", width: "100%", maxWidth: 328 }}>
+              <Box component="img" src={qrCode} alt="QPay QR код" sx={{ display: "block", width: "100%", imageRendering: "pixelated" }} />
             </Box>
             <Button component="a" href={qrCode} download="qpay.png" variant="outlined" color="secondary" startIcon={<DownloadIcon />}>
               QR зургийг хадгалах

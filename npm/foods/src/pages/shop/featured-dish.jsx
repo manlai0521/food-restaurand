@@ -1,58 +1,51 @@
 import React, { useId, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Link, Paper, Typography } from "@mui/material";
+import { Box, Button, Link, Typography } from "@mui/material";
 import { money } from "../../format";
-import FoodImage from "../../ui/FoodImage";
 import { IngredientArt, parseIngredients } from "../../ui/ingredients";
+import Plate from "../../ui/Plate";
 import { AddToCart } from "../../ui/Stepper";
 
 const PER_ROW = 3;
 const EASE = "cubic-bezier(.2, .9, .25, 1.12)";
+// Орцын мөрийн тоогоор: таваг хэр жижгэрэх, эхний мөр хаана эхлэх, мөр хоорондын зай (хувиар).
+const LAYOUTS = [{ plate: 0.52, top: 21, step: 0 }, { plate: 0.36, top: 14, step: 32 }, { plate: 0.22, top: 11, step: 27 }];
 
-// Орц бүрийн байрлал (хувиар). Аяга зургийн доод хэсэгт байгаа тул орцууд түүний дээр нум үүсгэнэ.
-function placeIngredients(names) {
-  const rows = Math.ceil(names.length / PER_ROW);
+// Орцууд тавагны дээр нум үүсгэнэ.
+function placeIngredients(names, { top, step }) {
   return names.map((name, index) => {
     const row = Math.floor(index / PER_ROW);
     const inRow = Math.min(PER_ROW, names.length - row * PER_ROW);
     const offset = (index % PER_ROW) - (inRow - 1) / 2;
-    const top = rows === 1 ? 29 : 17 + row * (58 / rows);
-    return { name, left: 50 + offset * 31, top: top + Math.abs(offset) * (rows === 1 ? 7 : 2) };
+    return { name, left: 50 + offset * 33, top: top + row * step + Math.abs(offset) * (step ? 2 : 8) };
   });
 }
 
+// Нүүрний онцлох хоол: таваг, доор нь (өргөн дэлгэцэд зүүн талд нь) нэр, товчнууд. Байрлалыг Hero-гийн тор шийднэ.
 export default function FeaturedDish({ dish }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const ingredients = placeIngredients(parseIngredients(dish.description));
+  const names = parseIngredients(dish.description).slice(0, PER_ROW * LAYOUTS.length);
+  const layout = LAYOUTS[Math.max(0, Math.ceil(names.length / PER_ROW) - 1)];
+  const ingredients = placeIngredients(names, layout);
 
   return (
-    <Box>
-      <Box
-        sx={{
-          position: "relative", overflow: "hidden", borderRadius: "28px", bgcolor: "background.paper",
-          height: { xs: 320, md: "min(60vh, 540px)" }, minHeight: { md: 360 },
-        }}
-      >
-        <FoodImage
-          src={dish.productImage}
-          alt={dish.productName}
-          loading="eager"
+    <>
+      <Box sx={{ gridArea: "plate", position: "relative", display: "grid", placeItems: "center" }}>
+        <Plate
+          src={dish.productImage} alt={dish.productName} loading="eager" rim={0} lip={0}
+          imageSx={{ objectPosition: "50% 72%" }}
           sx={{
-            height: "100%", objectPosition: "50% 68%", transformOrigin: "50% 100%",
-            transform: open ? "translateY(17%)" : "none", transition: `transform .7s ${EASE}`,
-          }}
-        />
-        <Box
-          sx={{
-            position: "absolute", inset: 0, pointerEvents: "none", opacity: open ? 1 : 0, transition: "opacity .45s ease",
-            background: "linear-gradient(#16211B 0%, rgba(22,33,27,.94) 48%, rgba(22,33,27,.12) 80%)",
+            // Хөх дэвсгэр дээр хүрээ нь харагдахын тулд цагаан ирмэгийн дотор хөх зураас татна
+            width: { xs: 204, sm: 300, md: "min(100%, 520px)" }, p: { xs: "14px", md: "30px" },
+            backgroundImage: { xs: "radial-gradient(closest-side, #FFF calc(100% - 9px), #1746A2 calc(100% - 8px), #1746A2 calc(100% - 5px), #FFF calc(100% - 4px))", md: "radial-gradient(closest-side, #FFF calc(100% - 17px), #1746A2 calc(100% - 16px), #1746A2 calc(100% - 10px), #FFF calc(100% - 9px))" },
+            transformOrigin: "50% 100%", transform: open ? `scale(${layout.plate})` : "none", transition: `transform .7s ${EASE}`,
           }}
         />
         <Box
           component="ul" id={listId} aria-label={`${dish.productName}: орц`}
           sx={{
-            position: "absolute", inset: 0, m: 0, p: 0, listStyle: "none", pointerEvents: "none",
+            position: "absolute", inset: 0, width: "100%", maxWidth: 560, mx: "auto", p: 0, my: 0, listStyle: "none", pointerEvents: "none",
             visibility: open ? "visible" : "hidden", transition: `visibility 0s ${open ? "0s" : ".6s"}`,
           }}
         >
@@ -60,21 +53,17 @@ export default function FeaturedDish({ dish }) {
             <Box
               key={name} component="li"
               sx={{
-                position: "absolute", width: "31%", display: "grid", justifyItems: "center", gap: 0.75,
-                // Хаалттай үед бүгд аяган дотор цугларна.
-                left: open ? `${left}%` : "50%", top: open ? `${top}%` : "68%",
+                position: "absolute", width: "32%", display: "grid", justifyItems: "center", gap: 0.5,
+                // Хаалттай үед бүгд тавган дотор цугларна.
+                left: open ? `${left}%` : "50%", top: open ? `${top}%` : "70%",
                 opacity: open ? 1 : 0,
                 transform: `translate(-50%, -50%) scale(${open ? 1 : 0.25}) rotate(${open ? 0 : (index % 2 ? 50 : -50)}deg)`,
                 transition: `left .65s ${EASE}, top .65s ${EASE}, transform .65s ${EASE}, opacity .3s ease`,
                 transitionDelay: `${index * 70}ms`,
               }}
             >
-              <Box sx={{ width: "100%", display: "grid", justifyItems: "center" }}>
-                <Box sx={{ width: ingredients.length > PER_ROW ? "clamp(52px, 56%, 88px)" : "clamp(76px, 82%, 136px)", aspectRatio: "1", filter: "drop-shadow(0 14px 12px rgba(0,0,0,.45))" }}>
-                  <IngredientArt name={name} />
-                </Box>
-              </Box>
-              <Typography sx={{ fontWeight: 600, fontSize: { xs: ".9375rem", sm: "1.0625rem" }, lineHeight: 1.25, textAlign: "center", overflowWrap: "anywhere" }}>
+              <Box sx={{ width: layout.step ? { xs: 36, md: 72 } : { xs: 60, md: 124 }, aspectRatio: "1" }}><IngredientArt name={name} /></Box>
+              <Typography sx={{ fontWeight: 600, fontSize: { xs: ".875rem", md: "1.0625rem" }, lineHeight: 1.2, textAlign: "center", overflowWrap: "anywhere" }}>
                 {name}
               </Typography>
             </Box>
@@ -82,20 +71,14 @@ export default function FeaturedDish({ dish }) {
         </Box>
       </Box>
 
-      <Paper
-        elevation={0}
-        sx={{
-          position: "relative", mt: -5, mx: { xs: 1.5, sm: 3 }, p: 2, pl: 2.5, borderRadius: "20px",
-          display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center", justifyContent: "space-between",
-        }}
-      >
-        <Box>
+      <Box sx={{ gridArea: "dish", minWidth: 0, display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center", justifyContent: "space-between", pt: { md: 3 }, borderTop: { md: 1 }, borderColor: { md: "rgba(201,216,245,.4)" } }}>
+        <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
           <Typography variant="h3" component="h2">
             <Link component={RouterLink} to={`/food/${dish.id}`} color="inherit" underline="hover">{dish.productName}</Link>
           </Typography>
-          <Typography color="text.secondary">{money(dish.price)}</Typography>
+          <Typography sx={{ fontWeight: 600 }}>{money(dish.price)}</Typography>
         </Box>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, "& .MuiInputBase-root, & .MuiStack-root": { color: "text.primary" } }}>
           {ingredients.length > 0 && (
             <Button variant="outlined" color="inherit" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
               {open ? "Орцыг нийлүүлэх" : "Орцыг салгах"}
@@ -103,7 +86,7 @@ export default function FeaturedDish({ dish }) {
           )}
           <AddToCart id={dish.id} name={dish.productName} />
         </Box>
-      </Paper>
-    </Box>
+      </Box>
+    </>
   );
 }

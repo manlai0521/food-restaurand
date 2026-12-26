@@ -6,14 +6,22 @@ import { ShopContext } from "../context/shop-context";
 import useQpayMode, { isQpayOn } from "../hooks/useQpayMode";
 import { dateTime, money, place } from "../format";
 import Page from "../ui/Page";
+import PlateMessage from "../ui/PlateMessage";
 
 const REFRESH_MS = 15000;
 const STATUS = {
-  new: { label: "Илгээгдсэн", color: "default" },
-  accepted: { label: "Бэлтгэж байна", color: "primary" },
-  done: { label: "Бэлэн болсон", color: "secondary" },
+  new: { label: "Илгээгдсэн", color: "default", step: 1 },
+  accepted: { label: "Бэлтгэж байна", color: "primary", step: 2 },
+  done: { label: "Бэлэн болсон", color: "success", step: 3 },
   cancelled: { label: "Цуцлагдсан", color: "default" },
 };
+
+// Илгээгдсэн, бэлтгэж байна, бэлэн болсон гэсэн гурван шат. Нэрийг нь дээрх тэмдэглэгээ хэлдэг.
+const Progress = ({ step }) => (
+  <Box aria-hidden sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 0.75, mt: 2 }}>
+    {[1, 2, 3].map((part) => <Box key={part} sx={{ height: 6, borderRadius: "3px", bgcolor: part <= step ? "secondary.main" : "divider" }} />)}
+  </Box>
+);
 
 function PayLink({ id }) {
   const { mode } = useQpayMode();
@@ -52,14 +60,14 @@ export default function MyOrders() {
       )}
       {!orders && !failed && <Skeleton role="status" aria-label="Ачаалж байна" variant="rounded" height={160} />}
       {orders?.length === 0 && (
-        <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
-          <Typography>Одоогоор захиалга алга.</Typography>
+        <PlateMessage>
+          <Typography variant="h3" component="p">Одоогоор захиалга алга.</Typography>
           <Button component={RouterLink} to="/" variant="contained">Хоолны цэс үзэх</Button>
-        </Stack>
+        </PlateMessage>
       )}
       <Box component="ul" aria-label="Миний захиалга" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 2 }}>
         {(orders || []).map((order) => {
-          const { label, color } = STATUS[order.status === "new" && order.accepted ? "accepted" : order.status];
+          const { label, color, step } = STATUS[order.status === "new" && order.accepted ? "accepted" : order.status];
           return (
           <Card key={order.id} component="li" sx={{ p: 2.5, overflowWrap: "anywhere" }}>
             <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
@@ -67,6 +75,7 @@ export default function MyOrders() {
               <Chip label={label} color={color} />
               <Typography variant="body2" color="text.secondary" sx={{ ml: "auto" }}>{dateTime(order.createdAt)}</Typography>
             </Stack>
+            {step && <Progress step={step} />}
             <Typography color="text.secondary" sx={{ mt: 1.5 }}>
               {order.items.map((item) => `${item.count} × ${item.name}`).join(", ")}
             </Typography>
