@@ -138,7 +138,7 @@ async function visitor(page, shot) {
     await page.getByRole('button', { name: 'Сагсанд нэмэх, Americano', exact: true }).click();
     await shot('3-added');
     await page.getByRole('link', { name: 'Сагс, 3 хоол' }).click();
-    await page.getByText('Нийт төлбөр: 54₮').waitFor();
+    await page.getByText('Нийт төлбөр: 54,000₮').waitFor();
     await shot('4-cart');
     await page.getByRole('link', { name: 'Захиалга баталгаажуулах' }).click();
     await page.getByLabel('Нэр').fill('Жишээ Зочин');
@@ -147,10 +147,7 @@ async function visitor(page, shot) {
     await page.getByLabel(/Ширээнд/).check();
     await page.getByLabel('Ширээний дугаар').fill('3');
     await shot('5-form', { full: true });
-    await page.getByRole('button', { name: 'Үргэлжлүүлэх' }).click();
-    await page.reload(); // банкны апп руу шилжээд буцаж ирсэн мэт
-    await page.getByRole('button', { name: 'Захиалга илгээх' }).waitFor();
-    await shot('6-qpay', { full: true });
+    assert.equal(await page.getByLabel(/QPay/).count(), 0); // холбогдоогүй төлбөрийг санал болгохгүй
     await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
     await page.getByRole('heading', { name: 'Захиалга илгээгдлээ' }).waitFor();
     await shot('7-sent');
@@ -196,7 +193,7 @@ async function qpayPayment(page, shot) {
     await page.getByRole('button', { name: 'Төлбөр шалгах' }).click();
     await page.getByText(/Төлбөр хараахан ороогүй байна/).waitFor();
     await shot('2-unpaid', { full: true });
-    fakeQpay.paid = 20;
+    fakeQpay.paid = 20000;
     const status = await new Promise((resolve, reject) => {
         httpRequest({ port: 19006, path: fakeQpay.callback, method: 'POST', headers: { Host: new URL(PAY).host } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
     });

@@ -45,7 +45,7 @@ function Hero({ featured, onShowMenu }) {
           <Typography variant="h1" sx={{ textWrap: "balance" }}>Халуун хоолоо сонгоод захиалаарай</Typography>
           <Box sx={{ display: { xs: "none", md: "block" } }}>
             <Typography sx={{ mt: 2.5, mb: 3.5, fontSize: "1.125rem", color: palette.mist, maxWidth: "42ch" }}>
-              Ширээнээсээ эсвэл очиж авахаар захиалж, QPay эсвэл бэлнээр төлнө.
+              Ширээнээсээ эсвэл очиж авахаар захиалаарай.
             </Typography>
             <Button variant="outlined" color="inherit" size="large" onClick={onShowMenu}>Цэс үзэх</Button>
           </Box>

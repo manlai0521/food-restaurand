@@ -26,7 +26,6 @@ import Signup from "./pages/login/signup";
 import Home from "./pages/login/Home";
 import Visitor from "./pages/login/visitor";
 import Card from "./card/card";
-import Qpay from "./card/qpay";
 import { Adminb } from "./back/Adminb";
 import Choose from "./back/choose";
 import Create from "./back/Create";
@@ -61,7 +60,7 @@ function App() {
               <Route element={<WaitForMenu realPrices />}>
                 <Route path="/option" element={<Option />} />
                 <Route path="/card" element={<Card />} />
-                <Route path="/qpay" element={<Qpay />} />
+                <Route path="/qpay" element={<Navigate to="/option" replace />} />
               </Route>
               <Route path="/pay/:id" element={<Pay />} />
               <Route path="/my-orders" element={<MyOrders />} />

@@ -103,7 +103,7 @@ test('a new database is filled with the menu', async () => {
     const rows = await list();
     assert.equal(rows.length, MENU.length);
     assert.deepEqual(rows[0], {
-        id: 1, productName: 'Будаатай шөл', price: 10, description: 'Сонгино, үхрийн мах, халуун ногоо',
+        id: 1, productName: 'Будаатай шөл', price: 10000, description: 'Сонгино, үхрийн мах, халуун ногоо',
         productType: '1-р хоол', productImage: 'menu/1.png', available: 1
     });
 });
@@ -313,22 +313,22 @@ test('writes from an unknown website are refused even with an admin cookie', asy
 
 const order = (change) => ({
     key: randomBytes(16).toString('hex'), name: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', table: ' 2 ', payment: 'qpay',
-    items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: 40, ...change
+    items: [{ id: 1, count: 2 }, { id: 2, count: 1 }], total: 40000, ...change
 });
 
 test('an order reaches the admin with the prices of the menu', async () => {
     const res = await guest('POST', '/orders', order());
     assert.equal(res.status, 201);
     const { id, total } = await res.json();
-    assert.equal(total, 40);
+    assert.equal(total, 40000);
     await send('DELETE', '/delete/1'); // цэснээс хассан ч захиалгад нэр, үнэ үлдэнэ
     db.close();
     await reopen();
     const [{ createdAt, ...saved }] = await (await send('GET', '/orders')).json();
     assert.ok(Math.abs(Date.now() - createdAt) < 60000);
     assert.deepEqual(saved, {
-        id, customerName: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', tableName: '2', payment: 'qpay', total: 40, status: 'new', accepted: 0, paid: 0, testPaid: 0,
-        items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
+        id, customerName: 'Бат', phone: '9911 2233', note: 'Сонгиногүй', tableName: '2', payment: 'qpay', total: 40000, status: 'new', accepted: 0, paid: 0, testPaid: 0,
+        items: [{ name: 'Будаатай шөл', price: 10000, count: 2 }, { name: 'Банштай шөл', price: 20000, count: 1 }]
     });
 });
 
@@ -346,7 +346,7 @@ test('a wrong total, a missing dish or bad fields save nothing', async () => {
         { key: 'x' }, { key: undefined }, { name: ' ' }, { name: 'x'.repeat(101) }, { phone: 'abc' }, { phone: '12' },
         { note: 'x'.repeat(501) }, { note: 5 }, { payment: 'cheque' }, { table: 5 }, { table: 'x'.repeat(21) }, { items: [] }, { items: 'x' }, { items: [null] },
         { items: [{ id: 1, count: 0 }] }, { items: [{ id: 1, count: 1.5 }] }, { items: [{ id: 1, count: 100 }] },
-        { items: [{ id: 1, count: 1 }, { id: 1, count: 1 }] }, { items: [{ id: '1', count: 1 }] }, { total: '40' }
+        { items: [{ id: 1, count: 1 }, { id: 1, count: 1 }] }, { items: [{ id: '1', count: 1 }] }, { total: '40000' }
     ];
     for (const change of bad) {
         assert.equal((await guest('POST', '/orders', order(change))).status, 400, JSON.stringify(change).slice(0, 80));
@@ -378,11 +378,11 @@ test('numbers leave out cancelled orders', async () => {
     };
     assert.deepEqual(await stats(), { all: { orders: 0, revenue: 0 }, today: { orders: 0, revenue: 0 }, top: [] });
     await guest('POST', '/orders', order());
-    const { id } = await (await guest('POST', '/orders', order({ items: [{ id: 3, count: 9 }], total: 180 }))).json();
+    const { id } = await (await guest('POST', '/orders', order({ items: [{ id: 3, count: 9 }], total: 180000 }))).json();
     await send('PUT', `/orders/${id}`, { status: 'cancelled' });
     assert.deepEqual(await stats(), {
-        all: { orders: 1, revenue: 40 }, today: { orders: 1, revenue: 40 },
-        top: [{ name: 'Будаатай шөл', count: 2, revenue: 20 }, { name: 'Банштай шөл', count: 1, revenue: 20 }]
+        all: { orders: 1, revenue: 40000 }, today: { orders: 1, revenue: 40000 },
+        top: [{ name: 'Будаатай шөл', count: 2, revenue: 20000 }, { name: 'Банштай шөл', count: 1, revenue: 20000 }]
     });
 });
 
@@ -397,7 +397,7 @@ test('a sold out dish stays on the menu but cannot be ordered', async () => {
     assert.equal((await send('PUT', '/available/99', { available: false })).status, 404);
     assert.equal((await send('PUT', '/available/1', { available: false })).status, 200);
     assert.equal((await guest('POST', '/orders', order())).status, 409);
-    await send('PUT', '/update/1', { ...food, price: 10 }); // засахад төлөв хэвээр
+    await send('PUT', '/update/1', { ...food, price: 10000 }); // засахад төлөв хэвээр
     assert.equal((await list())[0].available, 0);
     await send('PUT', '/available/1', { available: true });
     assert.equal((await guest('POST', '/orders', order())).status, 201);
@@ -443,8 +443,8 @@ test('a visitor follows an order with its key and sees no personal details', asy
     await send('PUT', `/orders/${id}`, { status: 'done' });
     const { createdAt, ...seen } = await (await guest('GET', `/orders/track/${body.key}`)).json();
     assert.deepEqual(seen, {
-        id, total: 40, tableName: '2', payment: 'qpay', status: 'done', accepted: 0, paid: 0, testPaid: 0,
-        items: [{ name: 'Будаатай шөл', price: 10, count: 2 }, { name: 'Банштай шөл', price: 20, count: 1 }]
+        id, total: 40000, tableName: '2', payment: 'qpay', status: 'done', accepted: 0, paid: 0, testPaid: 0,
+        items: [{ name: 'Будаатай шөл', price: 10000, count: 2 }, { name: 'Банштай шөл', price: 20000, count: 1 }]
     });
     assert.equal((await guest('GET', `/orders/track/${'0'.repeat(32)}`)).status, 404);
     assert.equal((await guest('GET', `/orders/track/${id}`)).status, 404);
@@ -498,7 +498,7 @@ test('orders made before accepting and paying existed are kept', async () => {
     await raw('ALTER TABLE orders DROP COLUMN accepted; ALTER TABLE orders DROP COLUMN paid; ALTER TABLE orders DROP COLUMN tableName; DROP TABLE feedback;');
     await reopen();
     const [{ accepted, paid, total, tableName }] = await (await send('GET', '/orders')).json();
-    assert.deepEqual([accepted, paid, total, tableName], [0, 0, 40, null]);
+    assert.deepEqual([accepted, paid, total, tableName], [0, 0, 40000, null]);
 });
 
 test('a pickup order can be paid in cash', async () => {
@@ -812,7 +812,7 @@ test('qpay: an order gets one invoice with the amount of the menu, also when ask
     });
     assert.equal(qpay.invoices.length, 1);
     const [{ amount, invoice_code: code, sender_invoice_no: number, callback_url: callback }] = qpay.invoices;
-    assert.equal(amount, 40);
+    assert.equal(amount, 40000);
     assert.equal(code, 'SHOP_INVOICE');
     assert.match(number, /^[a-z0-9]+$/);
     assert.match(callback, /^https:\/\/shop\.example\/api\/qpay\/callback\/[0-9a-f]{48}$/);
@@ -827,12 +827,12 @@ test('qpay: the callback alone proves nothing, only what QPay answers counts', a
     await pay(key);
     assert.equal((await guest('POST', `/qpay/callback/${'0'.repeat(48)}`)).status, 404);
     assert.equal((await guest('POST', callbackPath(qpay), { payment_status: 'PAID' })).status, 202);
-    for (const rows of [[pays(39)], [pays(40, 'FAILED')], [{ ...pays(40), payment_currency: 'USD' }]]) {
+    for (const rows of [[pays(39999)], [pays(40000, 'FAILED')], [{ ...pays(40000), payment_currency: 'USD' }]]) {
         qpay.paid['inv-1'] = rows;
         assert.equal(await isPaid(key), false);
     }
     assert.equal((await track(key)).paid, 0);
-    qpay.paid['inv-1'] = [pays(40)];
+    qpay.paid['inv-1'] = [pays(40000)];
     assert.equal((await guest('GET', callbackPath(qpay))).status, 200);
     const { paid, testPaid } = await track(key);
     assert.deepEqual({ paid, testPaid }, { paid: 1, testPaid: 1 });
@@ -849,7 +849,7 @@ test('qpay: the guest can ask again when the callback did not arrive, but not wi
     await pay(key);
     for (let i = 0; i < 20; i += 1) assert.equal(await isPaid(key), false);
     assert.equal((await guest('POST', `/orders/track/${key}/paid`)).status, 429);
-    qpay.paid['inv-1'] = [pays(40)];
+    qpay.paid['inv-1'] = [pays(40000)];
     assert.equal((await guest('POST', callbackPath(qpay))).status, 200);
     assert.equal(await isPaid(key), true);
 });

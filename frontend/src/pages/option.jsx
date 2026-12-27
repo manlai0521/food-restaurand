@@ -9,6 +9,7 @@ import { ShopContext } from "../context/shop-context";
 import { money } from "../format";
 import usePlaceOrder from "../hooks/usePlaceOrder";
 import useQpayMode, { isQpayOn } from "../hooks/useQpayMode";
+import Loading from "../ui/Loading";
 import OrderDone from "../ui/OrderDone";
 import Page from "../ui/Page";
 import { EmptyCart } from "./cart/cart-item";
@@ -76,10 +77,14 @@ export const Option = () => {
   const [values, setValues] = useState(contact || { name: user?.name || "", phone: "", note: "", table: "" });
   const [place, setPlace] = useState(values.table ? "table" : "pickup");
   const { order, saving, failure, send } = usePlaceOrder("cash");
-  const [payment, setPayment] = useState("qpay");
+  const [picked, setPicked] = useState("");
   const [errors, setErrors] = useState({});
-  const { mode: qpayMode, known } = useQpayMode();
-  const sendsNow = payment === "cash" || (payment === "qpay" && isQpayOn(qpayMode));
+  const { mode: qpayMode } = useQpayMode();
+  // QPay холбогдоогүй бол зочин төлж чадахгүй тул сонголтод гаргахгүй
+  const qpayOn = isQpayOn(qpayMode);
+  const choices = CHOICES.filter(({ value }) => (value !== "qpay" || qpayOn) && (value !== "card" || API_URL !== ONLINE_URL));
+  const payment = picked || (qpayOn ? "qpay" : "cash");
+  const sendsNow = payment !== "card";
   const empty = getTotalCartCount() === 0;
 
   const handleInput = ({ target }) => {
@@ -87,7 +92,7 @@ export const Option = () => {
     setErrors((prev) => ({ ...prev, [target.name]: undefined }));
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
     const found = validate(values, place);
     const firstInvalid = ["table", "name", "phone"].find((name) => found[name]);
@@ -101,12 +106,13 @@ export const Option = () => {
       table: place === "table" ? values.table.trim() : "",
     };
     setContact(details);
-    if (payment === "cash" || (payment === "qpay" && isQpayOn(qpayMode ?? await known()))) send(details, payment); // QPay-ийн нэхэмжлэх захиалгын дугаартай тул эхлээд илгээнэ
+    if (sendsNow) send(details, payment); // QPay-ийн нэхэмжлэх захиалгын дугаартай тул эхлээд илгээнэ
     else navigate(`/${payment}`);
   };
 
   if (order && payment === "qpay") return <Navigate to={`/pay/${order.id}`} replace />;
   if (order) return <OrderDone order={order}>Төлбөрөө хоолоо авахдаа бэлнээр төлнө.</OrderDone>;
+  if (!qpayMode) return <Loading />;
 
   return (
     <Page
@@ -150,7 +156,7 @@ export const Option = () => {
             helperText="Заавал биш. Жишээ нь сонгиногүй, 13 цагт авна."
             slotProps={{ htmlInput: { maxLength: 500 } }}
           />
-          <Choices id="payment-label" label="Төлбөрийн төрөл" choices={API_URL === ONLINE_URL ? CHOICES.filter(({ value }) => value !== "card") : CHOICES} value={payment} onChange={setPayment} />
+          <Choices id="payment-label" label="Төлбөрийн төрөл" choices={choices} value={payment} onChange={setPicked} />
           {failure && <Alert severity="error">{failure}</Alert>}
           <Button type="submit" variant="contained" size="large" disabled={saving}>
             {!sendsNow ? "Үргэлжлүүлэх" : saving ? "Илгээж байна…" : payment === "qpay" ? "Захиалаад төлөх" : "Захиалга илгээх"}
