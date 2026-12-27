@@ -1,6 +1,6 @@
 import validateLogin from "./loginvalidation";
 
-// npm/server/auth.js дахь checkPassword-той ижил дүрэм.
+// backend/auth.js дахь checkPassword-той ижил дүрэм.
 const PASSWORD_PATTERN = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,128}$/;
 export const PASSWORD_HINT = "8-аас дээш тэмдэгт. Том, жижиг латин үсэг, тоо тус бүр оруулна.";
 

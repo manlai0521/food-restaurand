@@ -1,5 +1,5 @@
 // Сайтыг жинхэнэ хөтөч дээр (BROWSER=webkit бол iPhone-ы Safari-гийн хөдөлгүүр, үгүй бол Chrome), жинхэнэ сервер, түр мэдээллийн сантай ажиллуулж шалгана. Зургууд shots/ хавтсанд гарна.
-// Өмнө нь: cd ../foods && npx expo export:web
+// Өмнө нь: cd ../frontend && npx expo export:web
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
@@ -9,14 +9,14 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright-core';
-import { createApp } from '../server/app.js';
-import { hashPassword } from '../server/auth.js';
-import { openDatabase } from '../server/db.js';
-import { createHandler } from '../server/online.js';
-import { createQpay } from '../server/qpay.js';
+import { createApp } from '../backend/app.js';
+import { hashPassword } from '../backend/auth.js';
+import { openDatabase } from '../backend/db.js';
+import { createHandler } from '../backend/online.js';
+import { createQpay } from '../backend/qpay.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const build = path.join(here, '../foods/web-build');
+const build = path.join(here, '../frontend/web-build');
 const shots = path.join(here, 'shots');
 const HOME = 'http://localhost:19006';
 // Утасны туршилтыг жинхэнэ утас шиг Wi-Fi хаягаар оруулна (start:lan)
@@ -32,7 +32,7 @@ const password = `${randomBytes(12).toString('hex')}aA1`;
 db.saveAdmin({ name: 'Эзэн', email: 'owner@example.com', passwordHash: await hashPassword(password) });
 const api = createApp(db, { uploadsDir: path.join(temp, 'uploads'), lan: true }).listen(8081, '0.0.0.0');
 // Онлайн хувилбар: Vercel-ийн функц, Turso-гийн клиент. Эхлээд сангүй, дараа нь холбогдсон үеийг шалгана.
-const { createClient } = createRequire(new URL('../server/package.json', import.meta.url))('@libsql/client');
+const { createClient } = createRequire(new URL('../backend/package.json', import.meta.url))('@libsql/client');
 const code = randomBytes(12).toString('hex');
 const vercel = { TURSO_DATABASE_URL: '', ADMIN_SETUP_CODE: code };
 let databaseDown = true;
@@ -51,7 +51,7 @@ const qpay = createQpay({ clientId: 'shop', clientSecret: 'test', invoiceCode: '
     fakeQpay.callback = new URL(JSON.parse(body).callback_url).pathname;
     const banks = [['Хаан банк', 'khanbank'], ['Голомт банк', 'golombank'], ['Худалдаа хөгжлийн банк', 'tdbbank'], ['Төрийн банк', 'statebank']];
     return Response.json({
-        invoice_id: 'inv-1', qr_text: '', qr_image: readFileSync(path.join(here, '../foods/src/assets/products/khanbank.png')).toString('base64'),
+        invoice_id: 'inv-1', qr_text: '', qr_image: readFileSync(path.join(here, '../frontend/src/assets/products/khanbank.png')).toString('base64'),
         urls: banks.map(([description, scheme]) => ({ name: scheme, description, logo: '', link: `${scheme}://q?qPay_QRcode=1` })),
     });
 } });

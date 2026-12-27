@@ -1,3 +1,3 @@
-import { createHandler } from '../npm/server/online.js';
+import { createHandler } from '../backend/online.js';
 
 export default createHandler();

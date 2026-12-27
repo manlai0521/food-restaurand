@@ -23,7 +23,7 @@ const CHOICES = [
   { value: "cash", label: "Бэлнээр", hint: "Хоолоо авахдаа төлнө" },
   { value: "card", label: "Карт", hint: "Туршилтын хуудас, төлбөр авахгүй" },
 ];
-// npm/server/app.js дахь parseOrder-той ижил дүрэм.
+// backend/app.js дахь parseOrder-той ижил дүрэм.
 const PHONE = /^\+?[\d\s-]{8,20}$/;
 const isPhone = (text) => PHONE.test(text) && text.replace(/\D/g, "").length >= 8;
 
