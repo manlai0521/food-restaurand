@@ -165,7 +165,7 @@ async function visitor(page, shot) {
     await shot('8b-cash', { full: true });
     await page.getByRole('button', { name: 'Захиалга илгээх' }).click();
     await page.getByRole('link', { name: 'Төлөвийг харах' }).click();
-    await page.getByText(/бэлнээр төлнө/).waitFor();
+    await page.getByText('Нийт: 14,000₮, бэлнээр төлнө').waitFor();
     await page.goto(`${SITE}/feedback`);
     await page.getByLabel(/Нэр/).fill('Жишээ Зочин');
     await page.getByLabel(/Имэйл/).fill('guest@example.com');

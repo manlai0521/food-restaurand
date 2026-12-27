@@ -112,7 +112,7 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   const { id } = (await api.getFoods.mock.results[0].value).find((food) => food.productName === "Americano");
   expect(api.createOrder).toHaveBeenCalledWith({
     key: expect.stringMatching(/^\w{32}$/), name: "Бат", phone: "9911 2233", note: "", table: "", payment: "card",
-    items: [{ id, count: 5 }], total: 70,
+    items: [{ id, count: 5 }], total: 70000,
   });
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
 });
@@ -585,7 +585,7 @@ describe("онлайн хаяг дээр", () => {
     localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
     open("/card");
     await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getAllByRole("radio")).toHaveLength(3); // авах газар 2, бэлнээр 1
     expect(screen.queryByRole("radio", { name: /Карт/ })).not.toBeInTheDocument();
   });
 
