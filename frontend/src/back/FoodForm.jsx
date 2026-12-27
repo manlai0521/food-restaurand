@@ -7,7 +7,7 @@ import shrinkImage from "../shrink-image";
 import FoodImage from "../ui/FoodImage";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
-const MAX_IMAGE_BYTES = (API_URL === ONLINE_URL ? 3 : 5) * 1024 * 1024; // npm/server/images.js-тэй ижил
+const MAX_IMAGE_BYTES = (API_URL === ONLINE_URL ? 3 : 5) * 1024 * 1024; // backend/images.js-тэй ижил
 const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 const EMPTY = { name: "", price: "", description: "", type: FOOD_TYPES[0], image: "" };
 

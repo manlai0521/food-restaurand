@@ -1,7 +1,7 @@
 import axios from "axios";
 import { MENU_IMAGES } from "./products";
 
-// npm/server/index.js сайттай нэг компьютер дээр ажиллана. Утаснаас 192.168.x.x хаягаар орсон ч серверээ олно.
+// backend/index.js сайттай нэг компьютер дээр ажиллана. Утаснаас 192.168.x.x хаягаар орсон ч серверээ олно.
 // Vercel дээр сервер сайттайгаа нэг хаягтай (/api).
 export const ONLINE_URL = "/api";
 export const serverUrl = (hostname) => (/^(localhost|\d+(\.\d+){3})$/.test(hostname) ? `http://${hostname}:8081` : ONLINE_URL);

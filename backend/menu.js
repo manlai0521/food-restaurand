@@ -1,5 +1,5 @@
 // Анхны цэс. Мэдээллийн сан шинээр үүсэх үед нэг удаа бичигдэнэ.
-// "menu/…" зургууд нь сайтын npm/foods/src/assets/products хавтсанд байгаа.
+// "menu/…" зургууд нь сайтын frontend/src/assets/products хавтсанд байгаа.
 export const MENU = [
     { name: "Будаатай шөл", price: 10, type: "1-р хоол", description: "Сонгино, үхрийн мах, халуун ногоо", image: "menu/1.png" },
     { name: "Банштай шөл", price: 20, type: "1-р хоол", description: "Сонгино, үхрийн мах, халуун ногоо", image: "menu/2.png" },
