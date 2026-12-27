@@ -63,7 +63,7 @@ afterEach(() => { cleanup(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 test.each([
   ["/", "Халуун хоолоо сонгоод захиалаарай"], ["/products", "Халуун хоолоо сонгоод захиалаарай"],
   ["/product12", "Хоолны жагсаалт"], ["/cart", "Таны захиалга"], ["/cart1", "Захиалгууд"], ["/orders", "Захиалгууд"], ["/messages", "Санал хүсэлт"], ["/bruh", "Хуудас олдсонгүй"], ["/food/7", "Хуушуур"], ["/food/999", "Ийм хоол алга"], ["/my-orders", "Миний захиалга"],
-  ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "QPay"],
+  ["/option", "Захиалга баталгаажуулах"], ["/card", "Кредит карт"], ["/qpay", "Захиалга баталгаажуулах"],
   ["/feedback", "Санал хүсэлт"], ["/login", "Админ тойм"], ["/home", "Админ тойм"], ["/signup", "Шинэ хаяг үүсгэх"],
   ["/admin", "Админ тойм"], ["/visitor", "Тавтай морил"], ["/choose", "Хэрэглэгчийн төрөл"],
   ["/adminb", "Админ тойм"], ["/new", "Админ тойм"], ["/form", "Хоолны жагсаалт"], ["/create", "Хоол нэмэх"],
@@ -85,17 +85,17 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   expect(screen.getByRole("button", { name: "Americano: нэгийг нэмэх" })).toHaveFocus();
   click("button", "Americano: нэгийг нэмэх");
   click("link", "Сагс, 2 хоол");
-  expect(screen.getByText("Нийт төлбөр: 28₮")).toBeInTheDocument();
+  expect(screen.getByText("Нийт төлбөр: 28,000₮")).toBeInTheDocument();
 
   const count = screen.getByLabelText("Americano: тоо ширхэг");
   fireEvent.change(count, { target: { value: "" } });
   expect(screen.getByText("Americano")).toBeInTheDocument();
   fireEvent.change(count, { target: { value: "5" } });
   fireEvent.blur(count);
-  expect(screen.getByText("Нийт төлбөр: 70₮")).toBeInTheDocument();
+  expect(screen.getByText("Нийт төлбөр: 70,000₮")).toBeInTheDocument();
 
   click("link", "Захиалга баталгаажуулах");
-  click("button", "Үргэлжлүүлэх");
+  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
   expect(screen.getByText("Утасны дугаараа 8 оронтой оруулна уу.")).toBeInTheDocument();
   fillContact();
   click("radio", /Карт/);
@@ -112,7 +112,7 @@ test("төрлөөр шүүж, сагсанд нэмж, картаар бата�
   const { id } = (await api.getFoods.mock.results[0].value).find((food) => food.productName === "Americano");
   expect(api.createOrder).toHaveBeenCalledWith({
     key: expect.stringMatching(/^\w{32}$/), name: "Бат", phone: "9911 2233", note: "", table: "", payment: "card",
-    items: [{ id, count: 5 }], total: 70,
+    items: [{ id, count: 5 }], total: 70000,
   });
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
 });
@@ -122,7 +122,7 @@ test("сагсны тоо 0-ээс доош орохгүй", async () => {
   open("/");
   click("button", `Сагсанд нэмэх, ${PRODUCTS[0].productName}`);
   click("link", "Сагс, 1 хоол");
-  await screen.findByText("Нийт төлбөр: 10₮");
+  await screen.findByText("Нийт төлбөр: 10,000₮");
   click("button", `${PRODUCTS[0].productName}: нэгийг хасах`);
   expect(screen.getByText("Захиалга хоосон байна")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Сагс, 0 хоол" })).toBeInTheDocument();
@@ -247,11 +247,10 @@ test("сагс хуудас дахин ачаалсны дараа хэвээр,
   reload("/cart"); // серверээс нэмсэн хоол жишээ цэсэнд байхгүй ч сагсанд үлдэнэ
   expect(await screen.findByText("Нийт төлбөр: 24₮")).toBeInTheDocument();
 
-  reload("/qpay"); // нэр, утасгүйгээр төлбөрийн хуудас руу шууд орохгүй
+  reload("/card"); // нэр, утасгүйгээр төлбөрийн хуудас руу шууд орохгүй
   await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
   fillContact();
-  click("button", "Үргэлжлүүлэх");
-  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+  click("button", "Захиалга илгээх");
   await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
   await waitFor(() => expect(savedCart()).toEqual({}));
   reload("/cart");
@@ -273,7 +272,7 @@ test("сервер унтраатай үед хадгалсан сагснаас
   localStorage.setItem(CART_KEY, JSON.stringify({ 1: 1, 55: 3 }));
   api.getFoods.mockRejectedValue(new Error("offline"));
   open("/cart");
-  expect(await screen.findByText("Нийт төлбөр: 10₮")).toBeInTheDocument();
+  expect(await screen.findByText("Нийт төлбөр: 10,000₮")).toBeInTheDocument();
   expect(savedCart()).toEqual({ 1: 1, 55: 3 });
 });
 
@@ -300,17 +299,15 @@ test("өөр цонхонд өөрчилсөн сагс энд шинэчлэг�
   expect(await screen.findByText("Нийт төлбөр: 36₮")).toBeInTheDocument();
 });
 
-const openQpay = async () => {
+const openOption = async () => {
   localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
   open("/option");
   await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
   fillContact();
-  click("button", "Үргэлжлүүлэх");
-  await screen.findByRole("button", { name: "Захиалга илгээх" });
 };
 
 test("захиалга илгээгдээгүй бол сагс үлдэж, дахин илгээхэд давхардахгүй", async () => {
-  await openQpay();
+  await openOption();
   api.createOrder.mockRejectedValueOnce(new Error("timeout"));
   click("button", "Захиалга илгээх");
   expect(await screen.findByText(/Захиалга илгээгдсэнгүй, сагс хэвээр байна/)).toBeInTheDocument();
@@ -322,7 +319,7 @@ test("захиалга илгээгдээгүй бол сагс үлдэж, да
 });
 
 test("захиалах үед үнэ өөрчлөгдсөн бол шинэ үнийг харуулна", async () => {
-  await openQpay();
+  await openOption();
   const message = "Цэс өөрчлөгдсөн байна. Сагсаа шалгаад дахин илгээнэ үү";
   api.createOrder.mockRejectedValueOnce({ response: { status: 409, data: { message } } });
   api.getFoods.mockResolvedValue([{ ...FOOD, price: 20 }]);
@@ -496,9 +493,8 @@ test("хоолны хуудаснаас орцыг харж, сагсанд нэ
 });
 
 test("захиалсны дараа төлөвөө хуудас дахин ачаалсан ч харна", async () => {
-  await openQpay();
-  reload("/qpay"); // банкны апп руу шилжээд буцахад нэр, утас алга болохгүй
-  fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
+  await openOption();
+  click("button", "Захиалга илгээх");
   await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
   const { key } = api.createOrder.mock.calls[0][0];
   const seen = { id: 31, createdAt: ORDER.createdAt, total: 24, status: "new", accepted: 0, paid: 0, items: ORDER.items };
@@ -589,7 +585,7 @@ describe("онлайн хаяг дээр", () => {
     localStorage.setItem(CART_KEY, JSON.stringify({ 7: 2 }));
     open("/card");
     await screen.findByRole("heading", { level: 1, name: "Захиалга баталгаажуулах" });
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getAllByRole("radio")).toHaveLength(3); // авах газар 2, бэлнээр 1
     expect(screen.queryByRole("radio", { name: /Карт/ })).not.toBeInTheDocument();
   });
 
@@ -686,11 +682,11 @@ test("нэг удаа ачаалагдсан цэс дараа нь холбол
 });
 
 test("хариу ирээгүй захиалгыг хуудас дахин ачаалаад илгээхэд хоёр дахь захиалга үүсэхгүй", async () => {
-  await openQpay();
+  await openOption();
   api.createOrder.mockRejectedValueOnce(new Error("timeout")); // сервер хадгалсан, хариу нь замдаа алга болсон
   click("button", "Захиалга илгээх");
   await screen.findByText(/сагс хэвээр байна/);
-  reload("/qpay");
+  reload("/option"); // нэр, утас алга болохгүй
   fireEvent.click(await screen.findByRole("button", { name: "Захиалга илгээх" }));
   await screen.findByRole("heading", { name: "Захиалга илгээгдлээ" });
   const [[first], [second]] = api.createOrder.mock.calls;
@@ -705,15 +701,15 @@ test("өөр захиалга, мөн амжилттай илгээсний да
   saveGuest();
   fillCart({ 7: 2 });
   api.createOrder.mockRejectedValueOnce(new Error("timeout"));
-  open("/qpay");
+  open("/option");
   await sendOne();
   cleanup();
   fillCart({ 7: 3 });
-  open("/qpay");
+  open("/option");
   await sendOne();
   cleanup();
   fillCart({ 7: 3 });
-  open("/qpay");
+  open("/option");
   await sendOne();
   expect(new Set(api.createOrder.mock.calls.map(([order]) => order.key)).size).toBe(3);
 });
@@ -739,12 +735,12 @@ test("утасны дугаарт 8 цифр байхгүй бол илгээх�
   type("Нэр", "Бат");
   for (const wrong of ["", "991122", "9911 22-3", "--------", "+(976) 99", "утас 99112233"]) {
     type("Утасны дугаар", wrong);
-    click("button", "Үргэлжлүүлэх");
+    click("button", "Захиалга илгээх");
     expect(screen.getByText("Утасны дугаараа 8 оронтой оруулна уу.")).toBeInTheDocument();
   }
   type("Утасны дугаар", "+976 9911-2233");
-  click("button", "Үргэлжлүүлэх");
-  expect(await screen.findByRole("heading", { level: 1, name: "QPay" })).toBeInTheDocument();
+  click("button", "Захиалга илгээх");
+  expect(await screen.findByRole("heading", { level: 1, name: "Захиалга илгээгдлээ" })).toBeInTheDocument();
 });
 
 test("нэр, үнэ нь адил хоёр хоолтой захиалга админд бүтнээрээ харагдана", async () => {
@@ -753,6 +749,15 @@ test("нэр, үнэ нь адил хоёр хоолтой захиалга ад
   expect(await screen.findByText("3 ×")).toBeInTheDocument();
   expect(screen.getByText("1 ×")).toBeInTheDocument();
   expect(console.error.mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith("Warning"))).toEqual([]);
+});
+
+test("QPay холбогдоогүй бол зочинд санал болгохгүй, бэлнээр илгээнэ", async () => {
+  await openOption();
+  expect(screen.queryByRole("radio", { name: /QPay/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: /Бэлнээр/ })).toBeChecked();
+  click("button", "Захиалга илгээх");
+  expect(await screen.findByText("Төлбөрөө хоолоо авахдаа бэлнээр төлнө.")).toBeInTheDocument();
+  expect(api.createOrder.mock.calls[0][0]).toMatchObject({ payment: "cash", total: 24 });
 });
 
 test("сагсанд 99-өөс олон хоол орохгүй, 0 бичвэл хасагдана", async () => {
